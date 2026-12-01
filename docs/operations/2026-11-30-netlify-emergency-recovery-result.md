@@ -22,6 +22,9 @@ Fecha de inicio: 2026-11-30 (America/Santiago)
 - Primer intento de build sin variables: fallo esperado durante prerender de `/admin/callback` con `Supabase server configuration is incomplete`.
 - `npm audit`: 18 avisos (9 moderados, 8 altos y 1 crítico). No se ejecutó `npm audit fix --force` para evitar cambios incompatibles durante la recuperación.
 - Advertencia no bloqueante: Next.js detecta un lockfile padre y otro en el repositorio.
+- Contrato Netlify TDD: prueba falló primero por ausencia de `netlify.toml`; después pasó 2/2.
+- Suite tras añadir Netlify: PASS; 572 pruebas, 0 fallos.
+- Build tras añadir Netlify: PASS.
 
 ## Variables requeridas (solo nombres)
 
@@ -48,6 +51,9 @@ Fecha de inicio: 2026-11-30 (America/Santiago)
 - URL pública: `https://adrydqvahzqjbgtcvlay.supabase.co`.
 - Conteos no sensibles: 15 productos, 8 zonas, 0 cupones y 67 pedidos.
 - Tablas críticas presentes y con RLS: `productos`, `zonas`, `cupones`, `pedidos`, `carts`, `cart_items`, `cart_attribution`.
+- `checkout_schema_ready_v2()`: `true`.
+- Políticas encontradas sobre las tablas críticas: 25.
+- El guard existente de esquema incompatible se verificó en `test/repositories.test.ts`: bloquea antes de calcular/escribir y devuelve `SCHEMA_MIGRATION_REQUIRED`.
 - Health Advisor: sin alertas.
 - Riesgo detectado: `public._catalog_asset_staging_20260910` tiene RLS desactivado. No se corrigió automáticamente porque habilitar RLS sin políticas puede bloquear usos legítimos.
 - Avisos de seguridad adicionales: funciones con `search_path` mutable, funciones `SECURITY DEFINER` ejecutables por roles públicos y protección de contraseñas filtradas desactivada. Se registran para una revisión posterior; no se alteró el esquema durante la recuperación.
