@@ -16,10 +16,17 @@ test('an expired campaign cannot remain as the home hero', async () => {
     endsAt: '2026-10-10T23:59:59-03:00',
   }, new Date('2026-12-02T12:00:00-03:00'));
 
-  assert.equal(hero.kind, 'catalog');
-  assert.equal(hero.href, '/#catalogo');
-  assert.doesNotMatch(hero.title, /fin de semana|finde/i);
-  assert.equal(hero.imageUrl, null);
+  assert.deepEqual(hero, {
+    kind: 'catalog',
+    badge: '🌿 Taller Plant Based',
+    title: 'Comida vegana que',
+    titleAccent: 'enamora',
+    description: 'Elaboramos con amor y conciencia. Solo pedidos · Santiago y Pucón · Delivery a todo Santiago',
+    imageUrl: null,
+    imageAlt: 'La Manito del Vegano',
+    href: '/#catalogo',
+    cta: 'Ver productos 🛒',
+  });
 });
 
 test('an active admin campaign supplies editable home hero content', async () => {
@@ -41,6 +48,7 @@ test('an active admin campaign supplies editable home hero content', async () =>
     kind: 'campaign',
     badge: 'Edición limitada',
     title: 'Navidad vegana',
+    titleAccent: null,
     description: 'Pedidos especiales para diciembre',
     imageUrl: 'https://example.com/navidad.png',
     imageAlt: 'Navidad vegana',

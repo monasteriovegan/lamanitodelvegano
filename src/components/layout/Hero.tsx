@@ -44,7 +44,10 @@ export async function Hero() {
         <span className="hpill mb-3">{hero.badge}</span>
 
         <h1 className="font-display font-extrabold text-[clamp(28px,8vw,48px)] text-white leading-[1.1] mb-3">
-          <span className="text-white">{hero.title}</span>
+          <span className="text-white">
+            {hero.title}
+            {hero.titleAccent && <> <em className="italic text-[#B7E4C7] not-italic [font-style:italic]">{hero.titleAccent}</em></>}
+          </span>
         </h1>
 
         <p className="text-white/75 text-sm leading-relaxed max-w-[600px] mx-auto mb-6">
