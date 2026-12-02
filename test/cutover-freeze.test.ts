@@ -43,15 +43,15 @@ test('cutover freeze blocks every application read except provider verification 
   assert.equal(shouldBlockRequestDuringCutover('/api/cron/reconcile-pending-sales', 'GET', {}), false);
 });
 
-test('Proxy enforces retry-safe freeze responses before admin authentication', () => {
-  const proxy = readFileSync(new URL('../src/proxy.ts', import.meta.url), 'utf8');
-  assert.match(proxy, /shouldBlockRequestDuringCutover/);
-  assert.match(proxy, /Retry-After/);
-  assert.match(proxy, /no-store/);
-  assert.match(proxy, /Servicio temporalmente en mantenimiento/);
-  assert.match(proxy, /text\/html/);
-  assert.match(proxy, /\(\?!_next\/static\|_next\/image/);
-  assert.ok(proxy.indexOf('shouldBlockRequestDuringCutover') < proxy.indexOf("pathname.startsWith('/admin')"));
+test('Middleware enforces retry-safe freeze responses before admin authentication', () => {
+  const middleware = readFileSync(new URL('../src/middleware.ts', import.meta.url), 'utf8');
+  assert.match(middleware, /shouldBlockRequestDuringCutover/);
+  assert.match(middleware, /Retry-After/);
+  assert.match(middleware, /no-store/);
+  assert.match(middleware, /Servicio temporalmente en mantenimiento/);
+  assert.match(middleware, /text\/html/);
+  assert.match(middleware, /\(\?!_next\/static\|_next\/image/);
+  assert.ok(middleware.indexOf('shouldBlockRequestDuringCutover') < middleware.indexOf("pathname.startsWith('/admin')"));
 });
 
 test('cutover freeze joins Preview safe mode for all external side effects', () => {

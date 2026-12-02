@@ -1,30 +1,10 @@
 import type { Metadata } from 'next';
-import { Syne, Space_Grotesk, Fraunces } from 'next/font/google';
 import './globals.css';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { AnalyticsScripts } from '@/components/layout/AnalyticsScripts';
 import { CartProvider } from '@/lib/cart/CartContext';
 import { Suspense } from 'react';
 import { OFFICIAL_SITE_URL } from '@/lib/site-url';
-
-const syne = Syne({
-  subsets: ['latin'],
-  weight: ['700', '800'],
-  variable: '--font-syne',
-});
-
-const spaceGrotesk = Space_Grotesk({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-space-grotesk',
-});
-
-const fraunces = Fraunces({
-  subsets: ['latin'],
-  weight: ['700', '800', '900'],
-  style: ['normal', 'italic'],
-  variable: '--font-fraunces',
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(OFFICIAL_SITE_URL),
@@ -57,7 +37,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   return (
     <html lang="es">
-      <body className={`${syne.variable} ${spaceGrotesk.variable} ${fraunces.variable} antialiased`}>
+      <body className="antialiased">
         <Suspense fallback={null}>
           <AnalyticsScripts metaPixelId={integraciones?.meta_pixel_id} ga4Id={integraciones?.ga4_measurement_id} />
         </Suspense>

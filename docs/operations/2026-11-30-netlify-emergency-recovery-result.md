@@ -1,6 +1,7 @@
 # Recuperación de emergencia en Netlify — resultado operativo
 
 Fecha de inicio: 2026-11-30 (America/Santiago)
+Fecha de publicación y corte DNS: 2026-12-02 (America/Santiago)
 
 ## Alcance
 
@@ -21,10 +22,10 @@ Fecha de inicio: 2026-11-30 (America/Santiago)
 - `npm run build`: PASS al proporcionar la URL/clave pública canónicas y un placeholder local de servicio usado únicamente para comprobar el empaquetado. La clave real no se escribió en el checkout.
 - Primer intento de build sin variables: fallo esperado durante prerender de `/admin/callback` con `Supabase server configuration is incomplete`.
 - `npm audit`: 18 avisos (9 moderados, 8 altos y 1 crítico). No se ejecutó `npm audit fix --force` para evitar cambios incompatibles durante la recuperación.
-- Advertencia no bloqueante: Next.js detecta un lockfile padre y otro en el repositorio.
+- La selección errónea del lockfile padre se corrigió fijando `turbopack.root` al repositorio.
 - Contrato Netlify TDD: prueba falló primero por ausencia de `netlify.toml`; después pasó 2/2.
-- Suite tras añadir Netlify: PASS; 572 pruebas, 0 fallos.
-- Build tras añadir Netlify: PASS.
+- Suite final tras adaptar Netlify y el dominio: PASS; 575 pruebas, 0 fallos.
+- Build final de Netlify: PASS. El empaquetador informó una advertencia de resolución de `@opentelemetry/api` en el Edge bundle; el deploy conservó las funciones y las rutas públicas verificadas respondieron 200.
 
 ## Variables requeridas (solo nombres)
 
@@ -61,7 +62,30 @@ Fecha de inicio: 2026-11-30 (America/Santiago)
 
 ## Despliegue
 
-- Vista previa Netlify: pendiente.
-- `PREVIEW_READY`: `false`.
-- Cambio DNS: no ejecutado.
+- Proyecto Netlify Free: `lamanitodelvegano` (`ae6f0a00-44c4-4627-ae01-bdf07c48d680`).
+- URL de respaldo verificada: `https://lamanitodelvegano.netlify.app`.
+- Deploy de producción final: `6b0f921e16a69464d6cda30f`.
+- Producción pública; Deploy Previews privados.
+- Portada, API de catálogo, producto, carrito y checkout respondieron 200. Se agregó una empanada al carrito y el total de `$2.900` llegó al checkout; no se creó un pedido real.
+- El catálogo público devolvió 14 productos activos/visibles desde el Supabase canónico.
+- `NEXT_PUBLIC_SITE_URL` y `SITE_URL` quedaron configuradas como `https://lamanitodelvegano.cl` y se redesplegó.
+- `PREVIEW_READY`: `true`.
+
+## Dominio y DNS
+
+- Vercel rechazó nuevas escrituras DNS porque el equipo superó sus límites de uso y está bloqueado; no se contrató ni cobró un plan.
+- Se creó la zona DNS gratuita de Netlify y se copiaron antes del corte los registros `supabase`, SPF/MX de `send`, DKIM de Resend, CAA y el comodín de Vercel.
+- NIC Chile aceptó el cambio de delegación a `dns1.p01.nsone.net`, `dns2.p01.nsone.net`, `dns3.p01.nsone.net` y `dns4.p01.nsone.net`.
+- Google Public DNS y Cloudflare DNS ya observan los cuatro nameservers de Netlify.
+- El dominio principal y `www` resuelven a Netlify. `www` queda como redirección automática al dominio principal.
+- HTTPS: certificado Let's Encrypt emitido para `lamanitodelvegano.cl` y `*.lamanitodelvegano.cl`, con vencimiento 2027-03-02; Netlify fuerza HTTPS.
+- Verificación final: dominio raíz 200, catálogo 200 con 14 productos, producto 200, checkout 200, POST vacío de checkout 400 y `www` 301 al dominio raíz.
+- Durante la propagación, cachés antiguas pueden servir temporalmente la respuesta `DEPLOYMENT_DISABLED` de Vercel. Google, Cloudflare y las dos IP actuales de Netlify ya devolvieron la configuración y el contenido nuevos.
+- `DOMAIN_READY`: `true` en Netlify; la propagación de cachés externas puede continuar durante algunas horas.
+
+## Límites operativos conocidos
+
+- El plan Free de Netlify muestra la insignia obligatoria `Powered by Netlify`; ocultarla requiere un plan pagado.
+- Los secretos de Mercado Pago y Flow no se pudieron recuperar desde Vercel y no se inventaron. El carrito y la interfaz de checkout funcionan, pero el pago online no se declara operativo hasta reinstalar y probar esas credenciales.
+- La coordinación de compra por WhatsApp sigue siendo la ruta comercial de emergencia, además del catálogo público.
 

@@ -7,6 +7,9 @@
 */
 
 :root {
+  --font-syne: "Arial Black", "Helvetica Neue", Arial, sans-serif;
+  --font-space-grotesk: "Segoe UI", Arial, sans-serif;
+  --font-fraunces: Georgia, "Times New Roman", serif;
   --v1: #1b4332;
   --v2: #2d6a4f;
   --v3: #40916c;

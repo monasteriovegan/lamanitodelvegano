@@ -39,7 +39,7 @@ El panel está organizado en base a grupos funcionales visibles en la barra late
 
 ## 2. Acceso y Roles de Seguridad
 
-El panel está protegido por Supabase Auth en el cliente, y validado en el servidor Next.js a través de `src/proxy.ts` (middleware de autenticación) y la función `requireRole` (control de acceso granular).
+El panel está protegido por Supabase Auth en el cliente, y validado en el servidor Next.js a través de `src/middleware.ts` (middleware de autenticación) y la función `requireRole` (control de acceso granular).
 
 ### 2.1 Perfiles de Acceso (Roles)
 - **Administrador (`admin`)**: Acceso total a todos los módulos, incluyendo integraciones, logística, cupones y roles.

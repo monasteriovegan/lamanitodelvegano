@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { shouldBlockRequestDuringCutover } from '@/lib/runtime/cutover-freeze';
 
-export async function proxy(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (shouldBlockRequestDuringCutover(pathname, request.method)) {
