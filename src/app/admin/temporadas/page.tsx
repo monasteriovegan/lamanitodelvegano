@@ -115,7 +115,7 @@ export default function TemporadasPage() {
         title="Temporadas & Colecciones"
         action={<div className="flex flex-wrap gap-2"><Link href="/admin/productos" className="rounded-xl border border-neon/30 px-4 py-2 text-sm font-bold text-neon">Catálogo Master</Link><button onClick={openNew} className="rounded-xl bg-neon px-4 py-2 text-sm font-bold text-black">+ Nueva temporada</button></div>}
       />
-      <p className="mb-5 text-sm text-muted">Crea campañas reutilizables como Fiestas Patrias, Navidad o San Valentín. Los productos siguen viviendo una sola vez en Catálogo Master.</p>
+      <p className="mb-5 text-sm text-muted">Crea campañas reutilizables como Fiestas Patrias, Navidad o San Valentín. La temporada activa y visible en web controla la portada; los productos siguen viviendo una sola vez en Catálogo Master.</p>
       {message && <div className="mb-5 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm text-white">{message}</div>}
 
       <div className="mb-6 grid grid-cols-3 gap-3">

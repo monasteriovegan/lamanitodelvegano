@@ -131,3 +131,20 @@ export async function loadDefaultCatalogCampaign(
   const business = await new BusinessRepository(db).requireDefault();
   return loadCatalogCampaign(db, business.id, campaignTag, channel, includeOutsideWindow);
 }
+
+export async function loadCurrentDefaultCatalogCampaign(channel: CatalogChannel = 'web') {
+  const db = createSupabaseServiceClient();
+  const business = await new BusinessRepository(db).requireDefault();
+  const channelColumn = CHANNEL_COLUMNS[channel];
+  const { data, error } = await db.from('seasons')
+    .select('campaign_tag,starts_at,ends_at')
+    .eq('business_unit_id', business.id)
+    .eq('is_active', true)
+    .eq(channelColumn, true)
+    .order('starts_at', { ascending: false, nullsFirst: false });
+  if (error) throw error;
+
+  const current = (data || []).find((season) => seasonIsInWindow(season.starts_at, season.ends_at));
+  if (!current?.campaign_tag) return null;
+  return loadCatalogCampaign(db, business.id, String(current.campaign_tag), channel);
+}

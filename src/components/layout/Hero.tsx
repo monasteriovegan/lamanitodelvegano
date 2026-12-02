@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { SafeStorageImage } from '@/components/media/SafeStorageImage';
-import { loadDefaultCatalogCampaign } from '@/lib/catalog/catalog-data';
+import { loadCurrentDefaultCatalogCampaign, loadDefaultCatalogCampaign } from '@/lib/catalog/catalog-data';
 import { CYBER_TAG } from '@/lib/catalog/cyber-pricing';
+import { resolveHomeHero } from '@/lib/catalog/home-hero';
 
 export async function Hero() {
   const cyber = await loadDefaultCatalogCampaign(CYBER_TAG);
@@ -21,7 +22,8 @@ export async function Hero() {
       </div>
     </section>
   );
-  const archivedCyber = await loadDefaultCatalogCampaign(CYBER_TAG, 'web', true);
+  const campaign = await loadCurrentDefaultCatalogCampaign('web');
+  const hero = resolveHomeHero(campaign);
   return (
     <section className="hero relative overflow-hidden text-center">
       {/* Glows animados de fondo */}
@@ -32,22 +34,21 @@ export async function Hero() {
       </span>
 
       <div className="relative z-[2]">
-        <SafeStorageImage
-          src="/campaigns/especial-fin-de-semana/antojos-veganos-finde.png"
-          alt="Antojos veganos para el finde"
+        {hero.imageUrl && <SafeStorageImage
+          src={hero.imageUrl}
+          alt={hero.imageAlt}
           className="absolute inset-0 -z-10 h-full w-full object-cover opacity-45"
           fallback={null}
-        />
+        />}
         <div className="absolute inset-0 -z-10 bg-gradient-to-b from-[#102c1b]/70 via-[#102c1b]/80 to-[#06130c]" />
-        <span className="hpill mb-3">{archivedCyber ? '🍫 Chocolatería artesanal' : '🌿 Especial de fin de semana'}</span>
+        <span className="hpill mb-3">{hero.badge}</span>
 
         <h1 className="font-display font-extrabold text-[clamp(28px,8vw,48px)] text-white leading-[1.1] mb-3">
-          <span className="text-white">{archivedCyber ? 'ANTOJOS VEGANOS ARTESANALES' : 'ANTOJOS VEGANOS PARA EL FINDE'}</span>
+          <span className="text-white">{hero.title}</span>
         </h1>
 
         <p className="text-white/75 text-sm leading-relaxed max-w-[600px] mx-auto mb-6">
-          <strong className="text-white">DULCE + SALADO</strong><br />
-          Proteínas veganas, alfajores y chocolatería artesanal
+          {hero.description}
         </p>
 
         <div className="flex gap-[7px] justify-center flex-wrap mb-6">
@@ -63,10 +64,10 @@ export async function Hero() {
 
         <div className="hbtns">
           <Link
-            href={archivedCyber ? '/#catalogo' : '/especial-fin-de-semana'}
+            href={hero.href}
             className="btnw"
           >
-            {archivedCyber ? 'Ver catálogo 🛒' : 'Ver especial de fin de semana 🛒'}
+            {hero.cta}
           </Link>
           <Link
             href="/nosotros"

@@ -50,15 +50,11 @@ test('weekend campaign products have the approved October delivery window', () =
   assert.match(sql, /update public\.productos/i);
 });
 
-test('Home points to the weekend campaign and no longer renders the Fiestas hero block', () => {
+test('Home delegates its seasonal presentation to Hero and no longer renders the Fiestas block', () => {
   const home = read('src/app/page.tsx');
-  const hero = read('src/components/layout/Hero.tsx');
   assert.match(home, /<Hero\s*\/>/);
   assert.doesNotMatch(home, /loadDefaultCatalogCampaign\('fiestas-patrias-2026'/);
   assert.doesNotMatch(home, /Fiestas Patrias 2026/);
-  assert.match(hero, /ANTOJOS VEGANOS PARA EL FINDE/);
-  assert.match(hero, /Ver especial de fin de semana/);
-  assert.match(hero, /\/especial-fin-de-semana/);
 });
 
 test('Weekend campaign route uses the generic campaign catalog and keeps Fiestas route intact', () => {
