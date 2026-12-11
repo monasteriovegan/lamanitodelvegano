@@ -7,7 +7,7 @@ type TransportStatus = {
   last_outbound_at?: unknown;
   last_error?: unknown;
   updated_at?: unknown;
-  metadata?: { webhook?: { outcome?: unknown } } | null;
+  metadata?: { webhook?: { outcome?: unknown; last_outcome?: unknown } } | null;
 };
 
 type IntegrationStatus = { wa_phone_number_id?: unknown; ai_enabled?: unknown };
@@ -45,7 +45,7 @@ export function buildWhatsAppStatus(input: {
     phone_number_id: phoneNumberId || 'unknown',
     quality: String(metadata.quality_rating || '').trim() || 'unknown',
     callback: String(input.callbackUrl || '').trim() || 'unknown',
-    webhook: String(webhook?.outcome || '').trim() || 'unknown',
+    webhook: String(webhook?.last_outcome || webhook?.outcome || '').trim() || 'unknown',
     crm_sync: phoneNumberId ? 'configured' : 'unknown',
     automatic_ai: aiEnabled,
     real_sends: input.sendMode === 'live' ? 'ENABLED' : input.sendMode === 'read_only' ? 'READ_ONLY' : 'DISABLED',

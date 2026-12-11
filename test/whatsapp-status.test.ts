@@ -54,6 +54,20 @@ test('status exposes only values actually read from configuration and observatio
   });
 });
 
+test('status reads the webhook outcome field written by production observations', () => {
+  const status = buildWhatsAppStatus({
+    transport: {
+      status: 'healthy',
+      metadata: { webhook: { last_outcome: 'persisted' } },
+    },
+    integration: { wa_phone_number_id: 'phone-real', ai_enabled: false },
+    asset: { external_id: 'phone-real' },
+    sendMode: 'read_only',
+  });
+
+  assert.equal(status.webhook, 'persisted');
+});
+
 test('admin route reports WhatsApp send mode from channel_settings, never legacy Vercel flags', () => {
   const source = readFileSync(new URL('../src/app/api/admin/whatsapp/status/route.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /1022209807648757|1129249369256097|GREEN|not_verified/);
