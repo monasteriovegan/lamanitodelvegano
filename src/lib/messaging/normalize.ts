@@ -27,7 +27,7 @@ function messageType(message: any): string {
   return 'unknown';
 }
 
-function instagramAttachments(message: any): NormalizedAttachment[] {
+function metaAttachments(message: any): NormalizedAttachment[] {
   const supported = new Set<NormalizedAttachment['type']>(['image', 'video', 'audio', 'file']);
   return (message?.attachments ?? []).map((attachment: any) => {
     const rawType = String(attachment?.type || '').toLowerCase();
@@ -141,7 +141,7 @@ export function normalizeMetaInstagram(payload: any): NormalizedMessage[] {
       const eventBody = message ?? postback;
       const text = messageText(eventBody);
       const type = postback ? 'postback' : messageType(eventBody);
-      const attachments = message ? instagramAttachments(message) : [];
+      const attachments = message ? metaAttachments(message) : [];
       const timestamp = Number(event?.timestamp ?? entry?.time ?? Date.now());
       const referral = event?.referral && typeof event.referral === 'object' ? event.referral : null;
 
@@ -165,6 +165,52 @@ export function normalizeMetaInstagram(payload: any): NormalizedMessage[] {
           is_echo: Boolean(message?.is_echo) || outbound,
         },
         display_name: null,
+      });
+    }
+  }
+
+  return normalized;
+}
+
+export function normalizeMetaMessenger(payload: any): NormalizedMessage[] {
+  const normalized: NormalizedMessage[] = [];
+  if (payload?.object !== 'page') return normalized;
+
+  for (const entry of payload?.entry ?? []) {
+    const pageId = String(entry?.id ?? '');
+    if (!pageId) continue;
+
+    for (const event of entry?.messaging ?? []) {
+      const senderId = String(event?.sender?.id ?? '');
+      const recipientId = String(event?.recipient?.id ?? '');
+      const message = event?.message;
+      const postback = event?.postback;
+      if (!senderId || !recipientId || (!message && !postback)) continue;
+
+      const outbound = Boolean(message?.is_echo) || senderId === pageId;
+      const counterpartyId = outbound ? recipientId : senderId;
+      if (!counterpartyId) continue;
+
+      const eventBody = message ?? postback;
+      const timestamp = Number(event?.timestamp ?? entry?.time ?? Date.now());
+      const mid = String(message?.mid ?? postback?.mid ?? `fb:${timestamp}:${senderId}:${recipientId}`);
+      const attachments = message ? metaAttachments(message) : [];
+
+      normalized.push({
+        channel: 'messenger',
+        provider: 'meta',
+        transport: 'messenger_api',
+        provider_message_id: mid,
+        external_thread_id: counterpartyId,
+        external_user_id: counterpartyId,
+        direction: outbound ? 'outbound' : 'inbound',
+        sender_type: outbound ? 'human' : 'customer',
+        text: messageText(eventBody),
+        message_type: postback ? 'postback' : messageType(eventBody),
+        attachments,
+        sent_at: new Date(timestamp > 10_000_000_000 ? timestamp : timestamp * 1000).toISOString(),
+        raw_payload: { business_page_id: pageId, event, is_echo: outbound },
+        display_name: event?.sender?.name ? String(event.sender.name) : null,
       });
     }
   }

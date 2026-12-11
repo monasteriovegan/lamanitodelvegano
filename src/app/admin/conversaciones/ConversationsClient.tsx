@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 
-type Channel = 'whatsapp' | 'instagram' | 'web';
+type Channel = 'whatsapp' | 'instagram' | 'messenger' | 'web';
 type FilterType = 'all' | Channel | 'pending' | 'unread' | 'remy' | 'human';
 
 type Conversation = {
@@ -77,6 +77,7 @@ function formatFullDate(value: string | null) {
 function channelMeta(channel: Channel) {
   if (channel === 'whatsapp') return { icon: '🟢', label: 'WhatsApp', badgeBg: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' };
   if (channel === 'instagram') return { icon: '🟣', label: 'Instagram', badgeBg: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30' };
+  if (channel === 'messenger') return { icon: '🔵', label: 'Facebook Messenger', badgeBg: 'bg-blue-500/15 text-blue-300 border-blue-500/30' };
   return { icon: '🌐', label: 'Web', badgeBg: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' };
 }
 
@@ -135,6 +136,7 @@ export default function ConversationsClient() {
   const filteredConversations = useMemo(() => conversations.filter((c) => {
     if (filter === 'whatsapp' && c.channel !== 'whatsapp') return false;
     if (filter === 'instagram' && c.channel !== 'instagram') return false;
+    if (filter === 'messenger' && c.channel !== 'messenger') return false;
     if (filter === 'web' && c.channel !== 'web') return false;
     if (filter === 'pending' && ((c.unreadCount || 0) <= 0 || c.personal)) return false;
     if (filter === 'unread' && (c.unreadCount || 0) <= 0) return false;
@@ -151,6 +153,7 @@ export default function ConversationsClient() {
     all: conversations.length,
     whatsapp: conversations.filter((c) => c.channel === 'whatsapp').length,
     instagram: conversations.filter((c) => c.channel === 'instagram').length,
+    messenger: conversations.filter((c) => c.channel === 'messenger').length,
     web: conversations.filter((c) => c.channel === 'web').length,
     pending: conversations.filter((c) => (c.unreadCount || 0) > 0 && !c.personal).length,
     unread: conversations.filter((c) => (c.unreadCount || 0) > 0).length,
@@ -209,7 +212,7 @@ export default function ConversationsClient() {
   useEffect(() => { if (chatMessages.length > previousMessagesLengthRef.current) { if (isAtBottomRef.current) scrollToBottom(previousMessagesLengthRef.current === 0 ? 'auto' : 'smooth'); else setNewMessagesCount((c) => c + chatMessages.length - previousMessagesLengthRef.current); } previousMessagesLengthRef.current = chatMessages.length; }, [chatMessages, scrollToBottom]);
 
   async function sendMessage() {
-    if (!selected || !text.trim() || sending) return;
+    if (!selected || selected.channel === 'messenger' || !text.trim() || sending) return;
     setSending(true); setError(null);
     try { const response = await fetch('/api/admin/messages/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conversationId: selected.id, text: text.trim() }) }); const body = await response.json(); if (!response.ok) throw new Error(body.message || body.error || 'No se pudo enviar el mensaje'); setText(''); await loadMessages(selected.id); await loadConversations(); setTimeout(() => scrollToBottom('smooth'), 100); }
     catch (err) { setError(err instanceof Error ? err.message : 'Error al enviar'); }
@@ -233,7 +236,7 @@ export default function ConversationsClient() {
             <div className="flex items-center justify-between gap-2"><h1 className="font-display font-black text-base text-white flex items-center gap-2"><span>💬</span> Conversaciones</h1><div className="flex items-center gap-1.5">{pausedIndividuallyCount > 0 && <button onClick={() => void bulkEnableAi()} disabled={bulkEnabling} title="Reactivar Remy en conversaciones pausadas" className="text-[10px] text-amber-200 bg-amber-400/10 border border-amber-400/25 px-2 py-0.5 rounded-md hover:bg-amber-400/20 transition-colors">{bulkEnabling ? 'Reactivando…' : `Reactivar en las ${pausedIndividuallyCount} pausadas`}</button>}<span className="text-[11px] font-mono text-neon bg-neon/10 border border-neon/20 px-2 py-0.5 rounded-full">{filteredConversations.length} activas</span></div></div>
             <div className="relative"><input type="text" placeholder="Buscar por nombre, teléfono o texto…" value={search} onChange={(e) => setSearch(e.target.value)} className="w-full bg-white/[0.05] border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-white/40 focus:border-neon/50 outline-none" />{search && <button onClick={() => setSearch('')} className="absolute right-2.5 top-2 text-xs text-white/40 hover:text-white">×</button>}</div>
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-[11px] no-scrollbar">{[
-              { id: 'all' as FilterType, label: 'Todos', count: filterCounts.all }, { id: 'whatsapp' as FilterType, label: '🟢 WA', count: filterCounts.whatsapp }, { id: 'instagram' as FilterType, label: '🟣 IG', count: filterCounts.instagram }, { id: 'pending' as FilterType, label: '⏳ Pendientes', count: filterCounts.pending }, { id: 'unread' as FilterType, label: '🔴 No leídos', count: filterCounts.unread }, { id: 'remy' as FilterType, label: '🤖 Remy', count: filterCounts.remy }, { id: 'human' as FilterType, label: '👤 Humano', count: filterCounts.human },
+              { id: 'all' as FilterType, label: 'Todos', count: filterCounts.all }, { id: 'whatsapp' as FilterType, label: '🟢 WA', count: filterCounts.whatsapp }, { id: 'instagram' as FilterType, label: '🟣 Instagram', count: filterCounts.instagram }, { id: 'messenger' as FilterType, label: '🔵 Facebook', count: filterCounts.messenger }, { id: 'pending' as FilterType, label: '⏳ Pendientes', count: filterCounts.pending }, { id: 'unread' as FilterType, label: '🔴 No leídos', count: filterCounts.unread }, { id: 'remy' as FilterType, label: '🤖 Remy', count: filterCounts.remy }, { id: 'human' as FilterType, label: '👤 Humano', count: filterCounts.human },
             ].map((f) => <button key={f.id} onClick={() => setFilter(f.id)} className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap transition-colors flex items-center gap-1 shrink-0 ${filter === f.id ? 'bg-neon text-black font-bold' : 'bg-white/[0.04] text-white/70 hover:bg-white/10 hover:text-white border border-white/5'}`}><span>{f.label}</span><span className={`text-[9px] px-1 py-0.2 rounded-full ${filter === f.id ? 'bg-black/20 text-black' : 'bg-white/10 text-white/50'}`}>{f.count}</span></button>)}</div>
           </div>
           <div className="flex-1 overflow-y-auto divide-y divide-white/5 overscroll-contain">
@@ -262,7 +265,15 @@ export default function ConversationsClient() {
               {newMessagesCount > 0 && <button onClick={() => scrollToBottom('smooth')} className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 bg-neon text-black text-xs font-black px-4 py-2 rounded-full shadow-[0_0_20px_rgba(0,255,179,0.4)]">⬇ {newMessagesCount} nuevos mensajes</button>}
               {showCrmDrawer && <aside className="w-full sm:w-[320px] lg:w-[340px] shrink-0 border-l border-white/10 bg-[#05140e] flex flex-col z-20 absolute inset-y-0 right-0 sm:relative shadow-2xl"><div className="p-3 border-b border-white/10 flex items-center justify-between"><div className="font-bold text-xs text-white uppercase tracking-wider">👤 Ficha del Cliente</div><button onClick={() => setShowCrmDrawer(false)} className="text-sm text-white/50 hover:text-white p-1">×</button></div><div className="p-4 overflow-y-auto flex-1 space-y-4 text-xs">{loadingCustomer ? <div className="text-white/40 text-center py-6">Cargando datos CRM…</div> : <><div><div className="text-[10px] uppercase font-bold text-neon/80 tracking-wider">Identidad</div><div className="font-bold text-sm text-white mt-1">{customerData?.full_name || selected.name || 'Sin nombre'}</div><div className="text-white/60 font-mono mt-0.5">{selected.phone || 'Sin teléfono'}</div>{customerData?.email && <div className="text-white/60 mt-0.5">{customerData.email}</div>}</div>{customerData?.address_line1 && <div><div className="text-[10px] uppercase font-bold text-neon/80 tracking-wider">Dirección</div><div className="text-white/80 mt-1">{customerData.address_line1} {customerData.city ? `(${customerData.city})` : ''}</div></div>}<div className="grid grid-cols-2 gap-2 bg-white/[0.03] border border-white/10 rounded-xl p-3"><div><div className="text-[10px] text-white/40">Total Pedidos</div><div className="font-mono font-bold text-base text-white mt-0.5">{customerData?.total_orders || 0}</div></div><div><div className="text-[10px] text-white/40">Total Comprado</div><div className="font-mono font-bold text-base text-neon mt-0.5">${(customerData?.total_spent || 0).toLocaleString('es-CL')}</div></div></div>{customerData?.notes && <div><div className="text-[10px] uppercase font-bold text-amber-300/80 tracking-wider">Notas CRM</div><p className="text-white/80 mt-1 bg-amber-400/10 border border-amber-400/20 rounded-lg p-2 leading-relaxed">{customerData.notes}</p></div>}{selected.customerId && <div className="pt-2 border-t border-white/10"><Link href={`/admin/clientes/${selected.customerId}`} className="w-full block text-center py-2 px-3 rounded-xl bg-white/[0.05] border border-white/10 text-neon font-bold text-xs hover:bg-white/10">Ver historial completo en CRM →</Link></div>}</>}</div></aside>}
             </div>
-            <footer className="shrink-0 p-3 border-t border-white/10 bg-[#04120c] z-10"><div className="flex items-end gap-2 max-w-full"><textarea value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void sendMessage(); } }} rows={1} placeholder={`Responder a ${selected.name || 'este chat'} (Enter para enviar, Shift+Enter para nueva línea)…`} className="flex-1 max-h-32 min-h-[44px] bg-white/[0.06] border border-white/15 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder-white/40 outline-none focus:border-neon resize-none leading-relaxed" /><button onClick={() => void sendMessage()} disabled={sending || !text.trim()} className="h-[44px] px-5 bg-neon hover:bg-white text-black font-extrabold text-xs sm:text-sm rounded-xl transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0">{sending ? 'Enviando…' : 'Enviar 🚀'}</button></div></footer>
+            {selected.channel === 'messenger' ? (
+              <footer className="shrink-0 p-3 border-t border-white/10 bg-[#04120c] z-10">
+                <p className="rounded-xl border border-blue-400/20 bg-blue-400/5 px-3 py-3 text-xs leading-relaxed text-blue-100">
+                  📥 Facebook Messenger está conectado para recibir mensajes. Las respuestas salientes siguen desactivadas; respóndelos desde Meta Business Suite.
+                </p>
+              </footer>
+            ) : (
+              <footer className="shrink-0 p-3 border-t border-white/10 bg-[#04120c] z-10"><div className="flex items-end gap-2 max-w-full"><textarea value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void sendMessage(); } }} rows={1} placeholder={`Responder a ${selected.name || 'este chat'} (Enter para enviar, Shift+Enter para nueva línea)…`} className="flex-1 max-h-32 min-h-[44px] bg-white/[0.06] border border-white/15 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-white placeholder-white/40 outline-none focus:border-neon resize-none leading-relaxed" /><button onClick={() => void sendMessage()} disabled={sending || !text.trim()} className="h-[44px] px-5 bg-neon hover:bg-white text-black font-extrabold text-xs sm:text-sm rounded-xl transition-colors disabled:opacity-30 disabled:cursor-not-allowed shrink-0">{sending ? 'Enviando…' : 'Enviar 🚀'}</button></div></footer>
+            )}
           </> : <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-white/40"><span className="text-4xl mb-3">💬</span><p className="text-base font-bold text-white">Selecciona una conversación</p><p className="text-xs text-white/50 mt-1 max-w-sm">Elige un chat de la lista para ver el historial. Solo al abrirlo se marca como leído.</p></div>}
         </main>
       </div>

@@ -1,5 +1,5 @@
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
-import { normalizeMetaInstagram } from '@/lib/messaging/normalize';
+import { normalizeMetaInstagram, normalizeMetaMessenger } from '@/lib/messaging/normalize';
 import { persistMessage, resolveBusinessUnitForMessage } from '@/lib/messaging/messages';
 import { enrichInstagramMessageIdentity, persistInstagramIdentity } from '@/lib/messaging/instagram-identity';
 import { verifyHmacAny } from '@/lib/messaging/signature';
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     return Response.json({ error: 'invalid_json' }, { status: 400 });
   }
 
-  if (payload?.object !== 'instagram') {
+  if (payload?.object !== 'instagram' && payload?.object !== 'page') {
     return Response.json({ ok: true, ignored: true, stored: 0, duplicates: 0, ai_called: false, ai_replied: false, orders_synced: 0 });
   }
 
@@ -68,16 +68,20 @@ export async function POST(request: Request) {
   let aiCalled = 0;
   let aiReplied = 0;
   let ordersSynced = 0;
+  const isInstagram = payload.object === 'instagram';
+  const normalizedMessages = isInstagram ? normalizeMetaInstagram(payload) : normalizeMetaMessenger(payload);
 
   try {
-    for (const normalizedMessage of normalizeMetaInstagram(payload)) {
+    for (const normalizedMessage of normalizedMessages) {
       const businessUnitId = await resolveBusinessUnitForMessage(db, normalizedMessage);
-      const identity = await enrichInstagramMessageIdentity(db, businessUnitId, normalizedMessage);
+      const identity = isInstagram
+        ? await enrichInstagramMessageIdentity(db, businessUnitId, normalizedMessage)
+        : { message: normalizedMessage, username: null, profileName: null };
       const message = identity.message;
       const result = await persistMessage(db, message);
       result.duplicate ? (duplicates += 1) : (stored += 1);
 
-      if (result.conversationId && identity.username) {
+      if (isInstagram && result.conversationId && identity.username) {
         try {
           await persistInstagramIdentity(db, {
             customerId: result.customerId,
@@ -94,7 +98,7 @@ export async function POST(request: Request) {
         }
       }
 
-      if (!result.duplicate && message.direction === 'inbound') {
+      if (isInstagram && !result.duplicate && message.direction === 'inbound') {
         try {
           const ai = await maybeAutoReply(db, result, message);
           if (ai.called) aiCalled += 1;
@@ -108,7 +112,7 @@ export async function POST(request: Request) {
         }
       }
 
-      if (!result.duplicate && shouldAttemptInstagramAutoSale(message)) {
+      if (isInstagram && !result.duplicate && shouldAttemptInstagramAutoSale(message)) {
         try {
           const synced = await autoRegisterInstagramConversationSale(db, result.conversationId);
           console.info('instagram_autosale_result', {

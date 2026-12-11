@@ -4,7 +4,7 @@ type MessageLike = {
 };
 
 export type MetaAssetReference = {
-  assetType: 'instagram_account' | 'whatsapp_phone_number';
+  assetType: 'instagram_account' | 'whatsapp_phone_number' | 'page';
   externalId: string;
 };
 
@@ -33,12 +33,18 @@ export function activeMetaAssetBusinessUnit(row: MetaAssetResolutionRow | null):
 export function metaAssetReference(message: MessageLike): MetaAssetReference | null {
   const payload = message.raw_payload as {
     business_instagram_id?: unknown;
+    business_page_id?: unknown;
     metadata?: { phone_number_id?: unknown };
   } | null;
 
   if (message.channel === 'instagram') {
     const externalId = String(payload?.business_instagram_id || '').trim();
     return externalId ? { assetType: 'instagram_account', externalId } : null;
+  }
+
+  if (message.channel === 'messenger') {
+    const externalId = String(payload?.business_page_id || '').trim();
+    return externalId ? { assetType: 'page', externalId } : null;
   }
 
   if (message.channel === 'whatsapp') {
