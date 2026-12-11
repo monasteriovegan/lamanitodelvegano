@@ -35,10 +35,32 @@ export async function GET() {
 
   if (!config?.wa_access_token) return NextResponse.json({ error: 'meta_token_not_configured' }, { status: 503 });
 
-  const accounts = await graph<MetaRecord>('me/adaccounts', config.wa_access_token, {
+  const accountsResult = await optionalGraph<MetaRecord>('me/adaccounts', config.wa_access_token, {
     fields: 'id,account_id,name,account_status,business{id,name},currency,timezone_name',
     limit: '100',
   });
+
+  const configured = {
+    metaPixelId: process.env.META_PIXEL_ID || config.meta_pixel_id || null,
+    ga4MeasurementId: config.ga4_measurement_id || null,
+  };
+
+  if (accountsResult.error) {
+    return NextResponse.json({
+      status: 'partial',
+      configured,
+      accounts: [],
+      errors: [{
+        service: 'meta_ads',
+        code: 'ad_accounts_unavailable',
+        message: 'No fue posible leer las cuentas publicitarias con el token conectado. La medición de Pixel y GA4 se informa por separado.',
+        detail: accountsResult.error,
+      }],
+      generatedAt: new Date().toISOString(),
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
+  }
+
+  const accounts = accountsResult.data;
 
   const auditedAccounts = await Promise.all(accounts.map(async (account) => {
     const campaignsResult = await optionalGraph<MetaRecord>(`${account.id}/campaigns`, config.wa_access_token, {
@@ -90,10 +112,8 @@ export async function GET() {
   }));
 
   return NextResponse.json({
-    configured: {
-      metaPixelId: process.env.META_PIXEL_ID || config.meta_pixel_id || null,
-      ga4MeasurementId: config.ga4_measurement_id || null,
-    },
+    status: 'ok',
+    configured,
     accounts: auditedAccounts,
     generatedAt: new Date().toISOString(),
   }, { headers: { 'Cache-Control': 'private, no-store' } });
