@@ -1,4 +1,8 @@
-import { POST as handleLocalWhatsAppWebhook } from '@/app/api/whatsapp/route';
+import { GET as verifyLocalInstagramWebhook } from '@/app/api/instagram/route';
+import {
+  GET as verifyLocalWhatsAppWebhook,
+  POST as handleLocalWhatsAppWebhook,
+} from '@/app/api/whatsapp/route';
 
 const UPSTREAM_ENV_NAME = 'META_PROXY_UPSTREAM_URL';
 
@@ -72,12 +76,15 @@ async function proxyMetaRequest(request: Request, context: RouteContext) {
     const localUrl = new URL(localVerificationPath, incomingUrl.origin);
     localUrl.search = incomingUrl.search;
     try {
-      return await fetch(localUrl, {
+      const localRequest = new Request(localUrl, {
         method: 'GET',
         headers: webhookHeaders(request),
-        redirect: 'manual',
-        cache: 'no-store',
       });
+      const verifyLocally =
+        route === 'webhooks/messaging'
+          ? verifyLocalInstagramWebhook
+          : verifyLocalWhatsAppWebhook;
+      return await verifyLocally(localRequest);
     } catch (error) {
       console.error('Meta webhook verification handler failed', {
         route,
