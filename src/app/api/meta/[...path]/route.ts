@@ -58,6 +58,35 @@ async function proxyMetaRequest(request: Request, context: RouteContext) {
     return Response.json({ error: 'meta_route_not_allowed' }, { status: 404 });
   }
 
+  // Meta verifies webhook subscriptions with GET requests before sending
+  // events. Keep these checks on the local, Supabase-backed handlers so a
+  // legacy development proxy outage cannot break webhook verification.
+  const localVerificationPath =
+    route === 'webhooks/messaging'
+      ? '/api/instagram'
+      : route === 'webhooks/whatsapp'
+        ? '/api/whatsapp'
+        : null;
+  if (request.method === 'GET' && localVerificationPath) {
+    const incomingUrl = new URL(request.url);
+    const localUrl = new URL(localVerificationPath, incomingUrl.origin);
+    localUrl.search = incomingUrl.search;
+    try {
+      return await fetch(localUrl, {
+        method: 'GET',
+        headers: webhookHeaders(request),
+        redirect: 'manual',
+        cache: 'no-store',
+      });
+    } catch (error) {
+      console.error('Meta webhook verification handler failed', {
+        route,
+        error: error instanceof Error ? error.message : 'unknown_error',
+      });
+      return Response.json({ error: 'meta_webhook_verification_unavailable' }, { status: 502 });
+    }
+  }
+
   const configuredUpstream = process.env[UPSTREAM_ENV_NAME];
   if (!configuredUpstream) {
     console.error(`${UPSTREAM_ENV_NAME} is not configured`);
@@ -88,34 +117,6 @@ async function proxyMetaRequest(request: Request, context: RouteContext) {
   }
   headers.set('x-forwarded-host', incomingUrl.host);
   headers.set('x-forwarded-proto', incomingUrl.protocol.replace(':', ''));
-
-  // Meta verifies webhook subscriptions with GET requests before sending
-  // events. Keep these checks on the local, Supabase-backed handlers so a
-  // legacy development proxy outage cannot break webhook verification.
-  const localVerificationPath =
-    route === 'webhooks/messaging'
-      ? '/api/instagram'
-      : route === 'webhooks/whatsapp'
-        ? '/api/whatsapp'
-        : null;
-  if (request.method === 'GET' && localVerificationPath) {
-    const localUrl = new URL(localVerificationPath, incomingUrl.origin);
-    localUrl.search = incomingUrl.search;
-    try {
-      return await fetch(localUrl, {
-        method: 'GET',
-        headers: webhookHeaders(request),
-        redirect: 'manual',
-        cache: 'no-store',
-      });
-    } catch (error) {
-      console.error('Meta webhook verification handler failed', {
-        route,
-        error: error instanceof Error ? error.message : 'unknown_error',
-      });
-      return Response.json({ error: 'meta_webhook_verification_unavailable' }, { status: 502 });
-    }
-  }
 
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
   const requestBody = hasBody ? new Uint8Array(await request.arrayBuffer()) : undefined;
