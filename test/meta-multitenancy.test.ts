@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { metaAssetReference } from '../src/lib/meta/asset-routing.ts';
+import { matchesConfiguredLegacyWhatsAppAsset, metaAssetReference } from '../src/lib/meta/asset-routing.ts';
 import { decryptMetaToken, encryptMetaToken, hashOAuthState, newOAuthState } from '../src/lib/meta/token-crypto.ts';
 
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
@@ -19,6 +19,35 @@ test('extrae el phone_number_id receptor del webhook WhatsApp', () => {
     channel: 'whatsapp',
     raw_payload: { metadata: { phone_number_id: 'phone-tenant-2' } },
   }), { assetType: 'whatsapp_phone_number', externalId: 'phone-tenant-2' });
+});
+
+test('el mapeo WhatsApp heredado solo admite el mismo ID configurado en Supabase y Vercel', () => {
+  const message = {
+    channel: 'whatsapp',
+    raw_payload: { metadata: { phone_number_id: '1022209807648757' } },
+  };
+  assert.equal(matchesConfiguredLegacyWhatsAppAsset({
+    message,
+    databasePhoneNumberId: '1022209807648757',
+    environmentPhoneNumberId: '1022209807648757',
+  }), true);
+  assert.equal(matchesConfiguredLegacyWhatsAppAsset({
+    message,
+    databasePhoneNumberId: 'another-number',
+    environmentPhoneNumberId: '1022209807648757',
+  }), false);
+  assert.equal(matchesConfiguredLegacyWhatsAppAsset({
+    message,
+    databasePhoneNumberId: '1022209807648757',
+  }), false);
+  assert.equal(matchesConfiguredLegacyWhatsAppAsset({
+    message: { ...message, channel: 'instagram' },
+    databasePhoneNumberId: '1022209807648757',
+    environmentPhoneNumberId: '1022209807648757',
+  }), false);
+  const source = read('src/lib/repositories/meta-connections-repository.ts');
+  assert.match(source, /matchesConfiguredLegacyWhatsAppAsset/);
+  assert.match(source, /BusinessRepository\(this\.db\)\.getDefault\(\)/);
 });
 
 test('un webhook Meta sin asset receptor no puede caer al tenant predeterminado', () => {

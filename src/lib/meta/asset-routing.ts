@@ -54,3 +54,22 @@ export function metaAssetReference(message: MessageLike): MetaAssetReference | n
 
   return null;
 }
+
+/**
+ * The legacy WhatsApp Cloud API configuration is single-business. It may be
+ * used only when a signed webhook's receiving number matches both the
+ * Supabase-configured phone ID and the Vercel phone ID. This
+ * does not create a fallback for Instagram, Messenger, or unknown numbers.
+ */
+export function matchesConfiguredLegacyWhatsAppAsset(input: {
+  message: MessageLike;
+  databasePhoneNumberId?: unknown;
+  environmentPhoneNumberId?: unknown;
+}): boolean {
+  if (input.message.channel !== 'whatsapp') return false;
+  const receivedId = metaAssetReference(input.message)?.externalId || '';
+  const databaseId = String(input.databasePhoneNumberId || '').trim();
+  const environmentId = String(input.environmentPhoneNumberId || '').trim();
+  if (!receivedId || !databaseId || !environmentId) return false;
+  return receivedId === databaseId && databaseId === environmentId;
+}

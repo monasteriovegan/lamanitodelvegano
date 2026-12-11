@@ -1,8 +1,13 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { activeMetaAssetBusinessUnit, metaAssetReference } from '@/lib/meta/asset-routing';
+import {
+  activeMetaAssetBusinessUnit,
+  matchesConfiguredLegacyWhatsAppAsset,
+  metaAssetReference,
+} from '@/lib/meta/asset-routing';
 import type { NormalizedMessage } from '@/lib/messaging/types';
 import { decryptMetaToken } from '@/lib/meta/token-crypto';
+import { BusinessRepository } from './business-repository';
 
 type MetaAssetType = 'instagram_account' | 'whatsapp_phone_number';
 
@@ -26,7 +31,26 @@ export class MetaConnectionsRepository {
       .eq('meta_connections.status', 'active')
       .maybeSingle();
     if (error) throw error;
-    return activeMetaAssetBusinessUnit(data);
+    const activeBusinessUnitId = activeMetaAssetBusinessUnit(data);
+    if (activeBusinessUnitId) return activeBusinessUnitId;
+
+    if (message.channel !== 'whatsapp') return null;
+    const { data: integration, error: integrationError } = await this.db
+      .from('integraciones_secretas')
+      .select('wa_phone_number_id')
+      .eq('id', 'global')
+      .maybeSingle();
+    if (integrationError) throw integrationError;
+    if (!matchesConfiguredLegacyWhatsAppAsset({
+      message,
+      databasePhoneNumberId: integration?.wa_phone_number_id,
+      environmentPhoneNumberId: process.env.WA_PHONE_NUMBER_ID,
+    })) return null;
+
+    // This legacy integration is explicitly bound to one configured phone ID
+    // and the site's canonical business unit. Other Meta channels still require
+    // a selected, active tenant asset above.
+    return new BusinessRepository(this.db).getDefault().then((business) => business?.id || null);
   }
 
   async getActiveCredential(businessUnitId: string, assetType: MetaAssetType) {
