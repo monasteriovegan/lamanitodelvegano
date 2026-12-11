@@ -44,3 +44,13 @@ test('orphan WhatsApp outbound status can mark the conversation responded withou
   assert.match(route, /external_outbound_at/);
   assert.match(route, /Respuesta enviada desde WhatsApp Business/);
 });
+
+test('conversation inbox sorts after applying the external WhatsApp activity timestamp', () => {
+  const route = read('src/app/api/admin/conversations/route.ts');
+  const resolvedTimestamp = route.indexOf('lastMessageAt: externalOutboundIsNewer');
+  const sorted = route.indexOf('.sort((a: any, b: any)');
+  assert.ok(resolvedTimestamp >= 0);
+  assert.ok(sorted > resolvedTimestamp);
+  assert.match(route, /Date\.parse\(a\.lastMessageAt/);
+  assert.match(route, /Date\.parse\(b\.lastMessageAt/);
+});
