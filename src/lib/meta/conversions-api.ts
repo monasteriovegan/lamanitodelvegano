@@ -54,7 +54,7 @@ export async function sendPaidPurchaseToMeta(db: SupabaseClient, orderId: string
       .maybeSingle(),
   ]);
 
-  const pixelId = String(config?.meta_pixel_id || process.env.META_PIXEL_ID || '').trim();
+  const pixelId = String(process.env.META_PIXEL_ID || config?.meta_pixel_id || '').trim();
   if (!pixelId) return { sent: false, reason: 'not_configured' };
   if (!order) return { sent: false, reason: 'order_not_found' };
   if (String(order.source_channel || '').toLowerCase() !== 'web') {

@@ -162,7 +162,7 @@ export const WONKA_TOOLS: WonkaTool[] = [
       type: 'object',
       properties: {
         catalog_id: { type: 'string', description: 'ID del catálogo Meta (por defecto 1613918067034823)' },
-        pixel_id: { type: 'string', description: 'ID del Pixel/Dataset (por defecto 1982469039131019)' },
+        pixel_id: { type: 'string', description: 'ID del Pixel/Dataset (por defecto, el configurado para el proyecto)' },
       },
       additionalProperties: false,
     },
@@ -396,7 +396,11 @@ export async function runWonkaTool(db: SupabaseClient, toolName: string, args: a
       result = data;
     } else if (toolName === 'meta_catalog_audit') {
       const catalogId = String(args?.catalog_id || '1613918067034823').trim();
-      const pixelId = String(args?.pixel_id || '1982469039131019').trim();
+      let pixelId = String(args?.pixel_id || process.env.META_PIXEL_ID || '').trim();
+      if (!pixelId) {
+        const { data: config } = await db.from('integraciones_secretas').select('meta_pixel_id').eq('id', 'global').maybeSingle();
+        pixelId = String(config?.meta_pixel_id || '').trim();
+      }
       const token = process.env.META_CATALOG_AUDIT_TOKEN || process.env.META_SYSTEM_USER_TOKEN || process.env.META_CONVERSIONS_API_ACCESS_TOKEN;
       let finalToken = token;
       if (!finalToken) {

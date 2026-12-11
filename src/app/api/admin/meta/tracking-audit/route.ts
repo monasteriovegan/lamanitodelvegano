@@ -91,7 +91,7 @@ export async function GET() {
 
   return NextResponse.json({
     configured: {
-      metaPixelId: config.meta_pixel_id || null,
+      metaPixelId: process.env.META_PIXEL_ID || config.meta_pixel_id || null,
       ga4MeasurementId: config.ga4_measurement_id || null,
     },
     accounts: auditedAccounts,
