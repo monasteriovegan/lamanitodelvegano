@@ -198,6 +198,7 @@ export interface Pedido {
   zonaEnvio: string | null;
   costoEnvio: number;
   metodoPago: string | null;
+  trackingNumber?: string | null;
   notas?: string | null;
 }
 

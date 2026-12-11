@@ -4,12 +4,11 @@ import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/supabase/require-role';
-import { enviarEmail } from '@/lib/email/resend';
-import { plantillaPedidoDespachado } from '@/lib/email/templates';
-import type { EstadoPedido, Pedido } from '@/types/domain';
-import { OrderRepository, normalizeOrderStatus } from '@/lib/repositories/orders-repository';
+import type { EstadoPedido } from '@/types/domain';
+import { OrderRepository, normalizeOrderStatus, type AdminOrder } from '@/lib/repositories/orders-repository';
 import { CustomerRepository } from '@/lib/repositories/customers-repository';
 import { syncPaidWebPurchaseToMeta } from '@/lib/meta/conversions-api';
+import { notifyOrderTransitions } from '@/lib/orders/order-notifications';
 import {
   createManualOrder,
   updateFullOrder,
@@ -22,6 +21,17 @@ const PAYMENT_STATUSES = new Set(['pending', 'paid', 'failed', 'refunded', 'part
 const PAYMENT_METHODS = new Set(['transfer', 'mercadopago', 'flow', 'cash', 'card', 'other']);
 const CHANNELS = new Set(['web', 'whatsapp', 'instagram', 'messenger', 'manual', 'admin']);
 const LEGACY_STATUSES = new Set(['Pendiente', 'Pagado', 'Despachado', 'Completado', 'Cancelado']);
+
+async function notifyOrderChange(db: ReturnType<typeof createSupabaseServiceClient>, before: AdminOrder, after: AdminOrder) {
+  try {
+    await notifyOrderTransitions(db, before, after);
+  } catch (error) {
+    console.error('order_transition_notification_failed', {
+      orderId: after.numeric_id,
+      reason: error instanceof Error ? error.message : 'unknown',
+    });
+  }
+}
 
 type RawItem = {
   custom?: boolean;
@@ -99,12 +109,11 @@ function parseShipping(value: unknown) {
 export async function cambiarEstadoPedido(id: string, nuevoEstado: EstadoPedido) {
   await requireRole(['admin', 'soporte', 'bodega']);
   const supabase = createSupabaseServiceClient();
-  const pedido = await new OrderRepository(supabase).update(id, { status: normalizeOrderStatus(nuevoEstado) });
-  if (nuevoEstado === 'Despachado' && pedido.cliente?.email) {
-    enviarEmail({ to: pedido.cliente.email, subject: `Tu pedido #${id.slice(0, 8)} va en camino 🚚`, html: plantillaPedidoDespachado(pedido as unknown as Pedido) }).then((res) => {
-      if (!res.ok) console.error('No se pudo enviar email de despacho:', res.error);
-    });
-  }
+  const repository = new OrderRepository(supabase);
+  const before = await repository.getById(id);
+  if (!before) throw new Error('Pedido no encontrado.');
+  const pedido = await repository.update(id, { status: normalizeOrderStatus(nuevoEstado) });
+  await notifyOrderChange(supabase, before, pedido);
   revalidatePath('/admin/pedidos');
   revalidatePath('/admin');
 }
@@ -112,16 +121,15 @@ export async function cambiarEstadoPedido(id: string, nuevoEstado: EstadoPedido)
 export async function guardarPedidoGestion(id: string, nuevoEstado: EstadoPedido, trackingNumber: string, adminNotes: string) {
   await requireRole(['admin', 'soporte', 'bodega']);
   const supabase = createSupabaseServiceClient();
-  const pedido = await new OrderRepository(supabase).update(id, {
+  const repository = new OrderRepository(supabase);
+  const before = await repository.getById(id);
+  if (!before) throw new Error('Pedido no encontrado.');
+  const pedido = await repository.update(id, {
     status: normalizeOrderStatus(nuevoEstado),
     tracking_number: trackingNumber,
     admin_notes: adminNotes,
   });
-  if (nuevoEstado === 'Despachado' && pedido?.cliente?.email) {
-    enviarEmail({ to: pedido.cliente.email, subject: `Tu pedido #${id.slice(0, 8)} va en camino 🚚`, html: plantillaPedidoDespachado(pedido as unknown as Pedido) }).then((res) => {
-      if (!res.ok) console.error('No se pudo enviar email de despacho:', res.error);
-    });
-  }
+  await notifyOrderChange(supabase, before, pedido);
   revalidatePath(`/admin/pedidos/${id}`);
   revalidatePath('/admin/pedidos');
   revalidatePath('/admin');
@@ -149,11 +157,12 @@ export async function confirmarPagoPedido(id: string, paymentMethod: string) {
     return { ok: true, alreadyPaid: true, paymentMethod };
   }
 
-  await repository.update(id, {
+  const updated = await repository.update(id, {
     status: 'confirmed',
     payment_status: 'paid',
     payment_method: paymentMethod,
   }, admin.email || admin.id || undefined);
+  await notifyOrderChange(db, current, updated);
   await syncPaidWebPurchaseToMeta(db, id, 'admin_confirm_payment');
   revalidatePath(`/admin/pedidos/${id}`);
   revalidatePath('/admin/pedidos');
@@ -181,7 +190,11 @@ export async function guardarPedidoCompleto(id: string, payload: AdminOrderPaylo
   };
 
   const db = createSupabaseServiceClient();
+  const repository = new OrderRepository(db);
+  const before = await repository.getById(id);
+  if (!before) throw new Error('Pedido no encontrado.');
   const order = await updateFullOrder(db, id, input, admin.email || admin.id || null);
+  await notifyOrderChange(db, before, order);
   if (paymentStatus === 'paid') {
     await syncPaidWebPurchaseToMeta(db, id, 'admin_full_order_save');
   }

@@ -1,4 +1,5 @@
 import type { Pedido, ItemCarrito } from '@/types/domain';
+import { OFFICIAL_SITE_URL } from '@/lib/site-url';
 
 /**
  * Plantillas de email. A propósito con fondo claro (no el verde bosque
@@ -31,24 +32,45 @@ function envoltorio(contenido: string): string {
   `;
 }
 
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;');
+}
+
 function listaItems(items: ItemCarrito[]): string {
   return items
     .map(
       (it) => `
       <tr>
-        <td style="padding:6px 0; font-size:14px;">${it.emoji ?? ''} ${it.nombre} × ${it.qty}</td>
-        <td style="padding:6px 0; font-size:14px; text-align:right;">$${(it.precio * it.qty).toLocaleString('es-CL')}</td>
+        <td style="padding:6px 0; font-size:14px;">${escapeHtml(it.emoji ?? '')} ${escapeHtml(it.nombre)} × ${Math.max(0, Number(it.qty || 0))}</td>
+        <td style="padding:6px 0; font-size:14px; text-align:right;">$${(Number(it.precio || 0) * Number(it.qty || 0)).toLocaleString('es-CL')}</td>
       </tr>`
     )
     .join('');
 }
 
+function trackingBlock(trackingNumber?: string | null): string {
+  if (!trackingNumber) return '';
+  const url = `${OFFICIAL_SITE_URL}/seguimiento?id=${encodeURIComponent(trackingNumber)}`;
+  return `<div style="margin:20px 0;padding:16px;background:#f3faf6;border:1px solid #d8eee2;border-radius:12px;">
+    <p style="font-size:13px;color:#444;margin:0 0 8px;"><strong>Número de seguimiento:</strong> ${escapeHtml(trackingNumber)}</p>
+    <a href="${escapeHtml(url)}" style="display:inline-block;background:#059669;color:white;text-decoration:none;padding:11px 18px;border-radius:999px;font-size:14px;font-weight:600;">Rastrear mi pedido</a>
+  </div>`;
+}
+
 export function plantillaConfirmacionPedido(pedido: Pedido): string {
   const pickup = pedido.zonaEnvio?.toLowerCase() === 'retiro en punto acordado';
+  const name = escapeHtml(String(pedido.cliente.nombre || '').trim().split(/\s+/)[0] || '');
+  const orderId = escapeHtml(pedido.id.slice(0, 8).toUpperCase());
+  const pendingPayment = ['mercadopago', 'flow'].includes(String(pedido.metodoPago || '').toLowerCase());
   return envoltorio(`
-    <h1 style="font-size:20px; margin:0 0 8px;">¡Gracias por tu pedido, ${pedido.cliente.nombre.split(' ')[0]}! 🌱</h1>
+    <h1 style="font-size:20px; margin:0 0 8px;">¡Gracias por tu pedido${name ? `, ${name}` : ''}! 🌱</h1>
     <p style="font-size:14px; color:#444; margin:0 0 20px;">
-      Recibimos tu pedido <strong>#${pedido.id.slice(0, 8)}</strong>. ${pickup ? 'Te contactaremos para coordinar el lugar y horario del retiro.' : 'Te avisamos apenas esté despachado.'}
+      Recibimos tu pedido <strong>#${orderId}</strong>. ${pendingPayment ? 'El pago está en proceso de confirmación; te enviaremos otro aviso cuando quede acreditado.' : 'Te mantendremos al tanto de su preparación y entrega.'} ${pickup ? 'Te contactaremos para coordinar el lugar y horario del retiro.' : 'Te avisaremos cuando vaya en camino.'}
     </p>
     <table style="width:100%; border-collapse:collapse;">
       ${listaItems(pedido.items)}
@@ -56,14 +78,15 @@ export function plantillaConfirmacionPedido(pedido: Pedido): string {
     <div style="margin-top:16px; padding-top:12px; border-top:1px solid #eee; display:flex; justify-content:space-between; font-weight:700;">
       <table style="width:100%;"><tr>
         <td style="font-size:15px;">Total</td>
-        <td style="font-size:15px; text-align:right;">$${pedido.total.toLocaleString('es-CL')}</td>
+        <td style="font-size:15px; text-align:right;">$${Number(pedido.total || 0).toLocaleString('es-CL')}</td>
       </tr></table>
     </div>
     ${
       pedido.zonaEnvio
-        ? `<p style="font-size:13px; color:#666; margin-top:12px;">${pickup ? '🌱 Retiro' : '📍 Envío a'} ${pedido.zonaEnvio}</p>`
+        ? `<p style="font-size:13px; color:#666; margin-top:12px;">${pickup ? '🌱 Retiro' : '📍 Envío a'} ${escapeHtml(pedido.zonaEnvio)}</p>`
         : ''
     }
+    ${trackingBlock(pedido.trackingNumber)}
   `);
 }
 
@@ -71,11 +94,12 @@ export function plantillaPedidoDespachado(pedido: Pedido): string {
   return envoltorio(`
     <h1 style="font-size:20px; margin:0 0 8px;">Tu pedido va en camino 🚚</h1>
     <p style="font-size:14px; color:#444; margin:0 0 20px;">
-      Hola ${pedido.cliente.nombre.split(' ')[0]}, tu pedido <strong>#${pedido.id.slice(0, 8)}</strong> fue despachado.
+      Hola ${escapeHtml(String(pedido.cliente.nombre || '').trim().split(/\s+/)[0] || '')}, tu pedido <strong>#${escapeHtml(pedido.id.slice(0, 8).toUpperCase())}</strong> fue despachado.
     </p>
     <table style="width:100%; border-collapse:collapse;">
       ${listaItems(pedido.items)}
     </table>
+    ${trackingBlock(pedido.trackingNumber)}
   `);
 }
 

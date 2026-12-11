@@ -354,20 +354,25 @@ export async function POST(req: NextRequest) {
   if (deliveryDetailsError) throw deliveryDetailsError;
 
   if (!resumed && body.cliente.email) {
-    enviarEmail({
+    const { data: orderTracking } = await supabase
+      .from('pedidos')
+      .select('tracking_number')
+      .eq('id', Number(pedido.id))
+      .maybeSingle();
+    const emailResult = await enviarEmail({
       to: body.cliente.email,
       subject: `Pedido recibido #${pedido.id.slice(0, 8)} — La Manito Del Vegano`,
       html: plantillaConfirmacionPedido({
         ...pedido,
         id: String(pedido.id),
+        trackingNumber: orderTracking?.tracking_number || null,
         cliente: { ...body.cliente, comuna: needsDeliveryDetails ? comuna : '' },
         fechaDespacho: needsDeliveryDetails ? fechaEntrega : 'Retiro en punto acordado',
         zonaEnvio: needsDeliveryDetails ? calculo.zonaNombre : 'Retiro en punto acordado',
         costoEnvio: calculo.costoEnvio,
       } as unknown as Pedido),
-    }).then((res) => {
-      if (!res.ok) console.error('No se pudo enviar email de confirmación:', res.error);
     });
+    if (!emailResult.ok) console.error('No se pudo enviar email de confirmación:', emailResult.error);
   }
 
   const identificadorCarrito = body.cliente.email || body.cliente.telefono;

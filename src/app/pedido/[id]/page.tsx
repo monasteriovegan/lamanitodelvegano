@@ -3,13 +3,17 @@ import { notFound } from 'next/navigation';
 import { SiteShell } from '@/components/layout/SiteShell';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { PurchaseTracking } from './PurchaseTracking';
+import { PaymentReturnRefresh } from './PaymentReturnRefresh';
 
 export default async function PedidoConfirmacionPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ status?: string }>;
 }) {
   const { id } = await params;
+  const query = await searchParams;
   const numericId = Number(id);
   if (!Number.isInteger(numericId) || numericId <= 0) notFound();
 
@@ -69,6 +73,7 @@ export default async function PedidoConfirmacionPage({
   return (
     <SiteShell>
       {esExito && <PurchaseTracking pedidoId={orderId} total={Number(pedido.total || 0)} items={trackingItems} />}
+      <PaymentReturnRefresh active={query.status === 'success' && !esExito} />
       <main className="pt-[100px] px-4 pb-16 max-w-[480px] mx-auto text-center">
         <span className="text-5xl mb-4 block">{esExito ? '✅' : '⏳'}</span>
         <h1 className="font-display font-bold text-xl text-white mb-2">
@@ -76,14 +81,17 @@ export default async function PedidoConfirmacionPage({
         </h1>
         <p className="text-sm text-muted mb-6">
           {esExito
-            ? `Gracias ${pedido.nombre_cliente || 'por tu compra'}, tu pedido fue recibido correctamente.`
-            : 'Estamos confirmando el estado de tu pago. Puedes volver a esta página; el pedido se actualizará desde el webhook de pago.'}
+            ? `Gracias ${pedido.nombre_cliente || 'por tu compra'}, tu pago fue acreditado y el pedido quedó registrado. Te enviaremos la confirmación y las actualizaciones de estado por los datos de contacto que ingresaste.`
+            : query.status === 'success'
+              ? '¡Gracias por tu compra! Mercado Pago informó el regreso a la tienda y estamos esperando la confirmación segura del pago. Esta página se actualizará automáticamente.'
+              : 'Estamos confirmando el estado de tu pago. Puedes volver a esta página; el pedido se actualizará desde el webhook de pago.'}
         </p>
 
         <div className="glass rounded-2xl p-5 mb-6 text-left">
           <p className="text-[10px] uppercase text-muted font-bold tracking-wider">ID Pedido</p>
           <p className="font-serif italic font-bold text-lg text-white mb-2">#{orderId.toUpperCase()}</p>
           <p className="text-sm text-neon font-bold">Total: ${Number(pedido.total || 0).toLocaleString('es-CL')}</p>
+          {esExito && trackingId && <p className="text-sm text-white/80 mt-3">Código de seguimiento: <strong className="text-white">{trackingId}</strong></p>}
         </div>
 
         <div className="flex flex-col gap-2">
@@ -95,7 +103,7 @@ export default async function PedidoConfirmacionPage({
               📍 Rastrear mi pedido
             </Link>
           ) : (
-            <p className="text-sm text-white/60 py-2">El seguimiento todavía no está disponible.</p>
+            <p className="text-sm text-white/60 py-2">{esExito ? 'El código de seguimiento se está preparando y aparecerá aquí.' : 'El seguimiento estará disponible cuando el pago quede confirmado.'}</p>
           )}
           <Link href="/" className="text-sm text-white/60 underline py-2">
             Volver a la tienda
