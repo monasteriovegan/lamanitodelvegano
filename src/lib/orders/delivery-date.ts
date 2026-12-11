@@ -2,6 +2,16 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 export type DeliveryDateLike = {
   delivery_date?: string | null;
+  total?: number | null;
+  payment_status?: string | null;
+  status?: string | null;
+};
+
+export type DeliveryDateSummary = {
+  date: string | null;
+  count: number;
+  total: number;
+  unpaidCount: number;
 };
 
 const WEEKDAYS_LONG = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'] as const;
@@ -39,6 +49,22 @@ function parseCalendarDate(value: unknown): { ymd: string; year: number; month: 
 
 export function normalizeDeliveryDate(value: unknown): string | null {
   return parseCalendarDate(value)?.ymd ?? null;
+}
+
+export function chileTodayYmd(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Santiago',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+export function isDeliveryDateBefore(value: unknown, referenceDate: string): boolean {
+  const date = normalizeDeliveryDate(value);
+  return Boolean(date && date < referenceDate);
 }
 
 export async function getDeliveryDateBlock(
@@ -89,18 +115,22 @@ export function compareDeliveryDates(a: DeliveryDateLike, b: DeliveryDateLike): 
   return 0;
 }
 
-export function summarizeDeliveryDates(orders: DeliveryDateLike[]): Array<{ date: string | null; count: number }> {
-  const counts = new Map<string | null, number>();
+export function summarizeDeliveryDates(orders: DeliveryDateLike[]): DeliveryDateSummary[] {
+  const summaries = new Map<string | null, DeliveryDateSummary>();
   for (const order of orders) {
     const date = normalizeDeliveryDate(order.delivery_date);
-    counts.set(date, (counts.get(date) || 0) + 1);
+    const summary = summaries.get(date) || { date, count: 0, total: 0, unpaidCount: 0 };
+    summary.count += 1;
+    summary.total += Number(order.total || 0);
+    const paymentStatus = String(order.payment_status || 'pending').toLowerCase();
+    if (paymentStatus !== 'paid' && paymentStatus !== 'refunded') summary.unpaidCount += 1;
+    summaries.set(date, summary);
   }
 
-  const dated = [...counts.entries()]
-    .filter(([date]) => date !== null)
-    .sort(([a], [b]) => String(a).localeCompare(String(b)))
-    .map(([date, count]) => ({ date, count }));
-  const missing = counts.get(null);
-  if (missing) dated.push({ date: null, count: missing });
+  const dated = [...summaries.values()]
+    .filter((summary) => summary.date !== null)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const missing = summaries.get(null);
+  if (missing) dated.push(missing);
   return dated;
 }

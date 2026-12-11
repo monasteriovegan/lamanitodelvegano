@@ -4,9 +4,12 @@ import { requireRole } from '@/lib/supabase/require-role';
 import type { OperationalStatus } from '@/types/domain';
 import { OrderRepository } from '@/lib/repositories/orders-repository';
 import {
+  chileTodayYmd,
   compareDeliveryDates,
   formatDeliveryDateChip,
   formatDeliveryDateLong,
+  isDeliveryDateBefore,
+  normalizeDeliveryDate,
   summarizeDeliveryDates,
 } from '@/lib/orders/delivery-date';
 
@@ -62,6 +65,8 @@ type OrderQuery = {
   status?: string;
   entrega?: string;
   ordenar?: string;
+  vista?: string;
+  periodo?: string;
 };
 
 interface PageProps {
@@ -74,6 +79,8 @@ function ordersHref(query: OrderQuery) {
   if (query.status && query.status !== 'todos') params.set('status', query.status);
   if (query.entrega) params.set('entrega', query.entrega);
   if (query.ordenar) params.set('ordenar', query.ordenar);
+  if (query.vista === 'historial') params.set('vista', query.vista);
+  if (query.periodo) params.set('periodo', query.periodo);
   const serialized = params.toString();
   return serialized ? `/admin/pedidos?${serialized}` : '/admin/pedidos';
 }
@@ -98,29 +105,41 @@ function paymentBadge(status: unknown) {
 
 export default async function AdminPedidosPage({ searchParams }: PageProps) {
   const admin = await requireRole(['admin', 'soporte', 'bodega']);
-  const { buscar = '', status, entrega = '', ordenar = '' } = await searchParams;
+  const { buscar = '', status, entrega = '', ordenar = '', vista, periodo = '' } = await searchParams;
+  const showingHistory = vista === 'historial';
+  const today = chileTodayYmd();
 
   const supabase = createSupabaseServiceClient();
   const orderRepository = new OrderRepository(supabase);
-  const [rawOrders, allOrders] = await Promise.all([
-    orderRepository.list({ status }),
-    orderRepository.list(),
-  ]);
+  const allOrders = await orderRepository.list();
+  const isClosed = (order: any) => ['cancelled', 'delivered'].includes(String(order.status || '').toLowerCase());
+  const historicalOrders = allOrders.filter((order: any) => isClosed(order)
+    || isDeliveryDateBefore(order.delivery_date, today));
+  const historyPeriods = Array.from(new Set(historicalOrders
+    .filter((order: any) => order.delivery_date)
+    .map((order: any) => String(order.delivery_date).slice(0, 7)))).sort().reverse();
+  const periodOptions = [...historyPeriods, ...(historicalOrders.some((order: any) => !order.delivery_date) ? ['sin-fecha'] : [])];
+  const activePeriod = periodo === 'todos' || periodOptions.includes(periodo) ? periodo : 'todos';
+  const periodHistoryOrders = historicalOrders.filter((order: any) => activePeriod === 'todos'
+    || (activePeriod === 'sin-fecha' ? !order.delivery_date : String(order.delivery_date || '').startsWith(`${activePeriod}-`)));
+  const upcomingOrders = allOrders.filter((order: any) => !isClosed(order)
+    && (!order.delivery_date || !isDeliveryDateBefore(order.delivery_date, today)));
+  const overdueOrders = allOrders.filter((order: any) => !isClosed(order)
+    && isDeliveryDateBefore(order.delivery_date, today));
+  const viewOrders = showingHistory ? periodHistoryOrders : upcomingOrders;
   const counts: Record<string, number> = {};
-  let totalCount = 0;
-
-  allOrders.forEach((row: { status: string }) => {
-    if (row.status) {
-      counts[row.status] = (counts[row.status] || 0) + 1;
-      totalCount++;
-    }
+  viewOrders.forEach((row: { status: string }) => {
+    if (row.status) counts[row.status] = (counts[row.status] || 0) + 1;
   });
-
-  const deliverySummary = summarizeDeliveryDates(allOrders);
+  const totalCount = viewOrders.length;
+  const deliverySummary = summarizeDeliveryDates(showingHistory ? periodHistoryOrders : upcomingOrders);
+  const searchOrders = status && status !== 'todos'
+    ? viewOrders.filter((order: any) => order.status === status)
+    : viewOrders;
   const buscarLower = buscar.toLowerCase().trim();
-  const filteredOrders = rawOrders.filter((o: any) => {
+  const filteredOrders = searchOrders.filter((o: any) => {
     const dateMatches = !entrega
-      || (entrega === 'sin-fecha' ? !o.delivery_date : o.delivery_date === entrega);
+      || (entrega === 'sin-fecha' ? !normalizeDeliveryDate(o.delivery_date) : normalizeDeliveryDate(o.delivery_date) === entrega);
     if (!dateMatches) return false;
     if (!buscarLower) return true;
     const numMatch = (o.order_number || o.id || '').toLowerCase().includes(buscarLower);
@@ -155,39 +174,71 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
         )}
       </div>
 
+      <div className="mb-5 flex flex-wrap items-center gap-2">
+        <Link href={ordersHref({ buscar, status, ordenar })} className={`rounded-lg border px-4 py-2 text-xs font-bold ${!showingHistory ? 'border-neon bg-neon/15 text-neon' : 'border-white/10 bg-white/5 text-white/65 hover:text-white'}`}>
+          Próximas jornadas ({upcomingOrders.length})
+        </Link>
+          <Link href={ordersHref({ vista: 'historial', periodo: 'todos' })} className={`rounded-lg border px-4 py-2 text-xs font-bold ${showingHistory ? 'border-neon bg-neon/15 text-neon' : 'border-white/10 bg-white/5 text-white/65 hover:text-white'}`}>
+          Historial ({historicalOrders.length})
+        </Link>
+      </div>
+
       <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-4">
-        <Link href={ordersHref({ buscar, entrega, ordenar })} className={`px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap border transition-all ${!status || status === 'todos' ? 'bg-[rgba(0,255,179,0.15)] border-neon text-neon' : 'bg-white/5 border-white/10 text-muted hover:text-white'}`}>Todos ({totalCount})</Link>
+        <Link href={ordersHref({ buscar, entrega, ordenar, vista, periodo: activePeriod })} className={`px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap border transition-all ${!status || status === 'todos' ? 'bg-[rgba(0,255,179,0.15)] border-neon text-neon' : 'bg-white/5 border-white/10 text-muted hover:text-white'}`}>Todos ({totalCount})</Link>
         {(Object.keys(STATUS_LABELS) as OperationalStatus[]).map((key) => {
           const count = counts[key] || 0;
           const isActive = status === key;
           const style = STATUS_COLORS[key];
           return (
-            <Link key={key} href={ordersHref({ buscar, status: key, entrega, ordenar })} className="px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap border transition-all" style={{ backgroundColor: isActive ? style.bg : 'rgba(255,255,255,0.03)', borderColor: isActive ? style.border : 'rgba(255,255,255,0.08)', color: isActive ? style.text : '#888888' }}>
+            <Link key={key} href={ordersHref({ buscar, status: key, entrega, ordenar, vista, periodo: activePeriod })} className="px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap border transition-all" style={{ backgroundColor: isActive ? style.bg : 'rgba(255,255,255,0.03)', borderColor: isActive ? style.border : 'rgba(255,255,255,0.08)', color: isActive ? style.text : '#888888' }}>
               {STATUS_LABELS[key]} ({count})
             </Link>
           );
         })}
       </div>
 
+      {!showingHistory && overdueOrders.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/25 bg-amber-400/[0.07] p-3">
+          <div>
+            <p className="text-xs font-bold text-amber-200">⚠️ {overdueOrders.length} pedidos con entrega vencida por cerrar</p>
+            <p className="mt-1 text-[11px] text-white/55">Siguen pendientes de atención y también están disponibles en el historial.</p>
+          </div>
+          <Link href={ordersHref({ vista: 'historial', periodo: 'todos' })} className="rounded-lg border border-amber-300/25 px-3 py-1.5 text-xs font-bold text-amber-100 hover:bg-amber-300/10">Revisar atrasados →</Link>
+        </div>
+      )}
+
       <div className="mb-6 rounded-xl border border-white/10 bg-white/[0.02] p-3">
         <div className="mb-2 flex items-center justify-between gap-3">
-          <p className="text-[10px] font-display font-bold uppercase tracking-[2px] text-white/50">Jornadas de entrega</p>
-          <Link href={ordersHref({ buscar, status, ordenar })} className={`text-[10px] font-bold ${!entrega ? 'text-neon' : 'text-white/45 hover:text-white'}`}>Todas</Link>
+          <p className="text-[10px] font-display font-bold uppercase tracking-[2px] text-white/50">{showingHistory ? 'Jornadas del período' : 'Próximas jornadas de entrega'}</p>
+          <Link href={ordersHref({ buscar, status, ordenar, vista })} className={`text-[10px] font-bold ${!entrega ? 'text-neon' : 'text-white/45 hover:text-white'}`}>Todas</Link>
         </div>
+        {showingHistory && (
+          <form method="GET" action="/admin/pedidos" className="mb-3 flex items-center gap-2">
+            <input type="hidden" name="vista" value="historial" />
+            <label htmlFor="periodo-entregas" className="text-[11px] text-white/55">Período</label>
+            <select id="periodo-entregas" name="periodo" defaultValue={activePeriod} className="rounded-lg border border-white/10 bg-[#07100d] px-3 py-1.5 text-xs text-white" disabled={!periodOptions.length}>
+              <option value="todos">Todos los períodos</option>
+              {periodOptions.map((key) => <option key={key} value={key}>{key === 'sin-fecha' ? 'Sin fecha' : new Date(`${key}-01T12:00:00`).toLocaleDateString('es-CL', { month: 'long', year: 'numeric' })}</option>)}
+            </select>
+            <button className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-white/75 hover:bg-white/5">Ver</button>
+          </form>
+        )}
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {deliverySummary.map(({ date, count }) => {
+          {deliverySummary.map(({ date, count, total, unpaidCount }) => {
             const key = date || 'sin-fecha';
             const isActive = entrega === key;
             return (
               <Link
                 key={key}
-                href={ordersHref({ buscar, status, entrega: key, ordenar })}
-                className={`whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-bold transition-colors ${isActive ? 'border-neon bg-neon/15 text-neon' : date ? 'border-white/10 bg-white/5 text-white/75 hover:border-white/25' : 'border-amber-400/25 bg-amber-400/10 text-amber-200 hover:border-amber-400/45'}`}
+                href={ordersHref({ buscar, status, entrega: key, ordenar, vista, periodo: activePeriod })}
+                className={`whitespace-nowrap rounded-lg border px-3 py-2 text-left transition-colors ${isActive ? 'border-neon bg-neon/15 text-neon' : date ? 'border-white/10 bg-white/5 text-white/75 hover:border-white/25' : 'border-amber-400/25 bg-amber-400/10 text-amber-200 hover:border-amber-400/45'}`}
               >
-                {date ? `📅 ${formatDeliveryDateChip(date)} · ${count}` : `⚠️ Sin fecha · ${count}`}
+                <span className="block text-xs font-bold">{date ? `📅 ${formatDeliveryDateChip(date)} · ${count}` : `⚠️ Sin fecha · ${count}`}</span>
+                {date && <span className="mt-1 block text-[10px] font-medium opacity-70">${total.toLocaleString('es-CL')} · {unpaidCount} pagos por revisar</span>}
               </Link>
             );
           })}
+          {deliverySummary.length === 0 && <span className="px-2 py-2 text-xs text-white/45">{showingHistory ? 'No hay jornadas en este período.' : 'Todavía no hay jornadas futuras con pedidos activos.'}</span>}
         </div>
       </div>
 
@@ -199,6 +250,8 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
         </select>
         {status && <input type="hidden" name="status" value={status} />}
         {entrega && <input type="hidden" name="entrega" value={entrega} />}
+        {showingHistory && <input type="hidden" name="vista" value="historial" />}
+        {showingHistory && <input type="hidden" name="periodo" value={activePeriod} />}
         <button type="submit" className="bg-neon hover:bg-white text-[#020705] px-6 py-2 rounded-lg text-sm font-bold transition-all shadow-[0_0_10px_rgba(0,255,179,0.2)]">Aplicar</button>
         {hasFilters && <Link href="/admin/pedidos" className="border border-white/10 hover:border-white/20 text-muted px-4 py-2 rounded-lg text-sm flex items-center hover:text-white transition-colors">Limpiar filtros</Link>}
       </form>

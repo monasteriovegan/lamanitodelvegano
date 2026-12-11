@@ -95,6 +95,13 @@ export async function GET(request: Request) {
         personal,
         aiEnabled: Boolean(row.ai_enabled) && !personal,
       };
+    })
+    // external_outbound_at may be newer than conversations.last_message_at.
+    // Sort after resolving that override so the inbox reflects actual activity.
+    .sort((a: any, b: any) => {
+      const timeA = Date.parse(a.lastMessageAt || '') || 0;
+      const timeB = Date.parse(b.lastMessageAt || '') || 0;
+      return timeB - timeA || String(a.id).localeCompare(String(b.id));
     });
 
   return NextResponse.json({ data });
