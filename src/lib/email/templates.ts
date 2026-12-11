@@ -44,10 +44,11 @@ function listaItems(items: ItemCarrito[]): string {
 }
 
 export function plantillaConfirmacionPedido(pedido: Pedido): string {
+  const pickup = pedido.zonaEnvio?.toLowerCase() === 'retiro en punto acordado';
   return envoltorio(`
     <h1 style="font-size:20px; margin:0 0 8px;">¡Gracias por tu pedido, ${pedido.cliente.nombre.split(' ')[0]}! 🌱</h1>
     <p style="font-size:14px; color:#444; margin:0 0 20px;">
-      Recibimos tu pedido <strong>#${pedido.id.slice(0, 8)}</strong>. Te avisamos apenas esté despachado.
+      Recibimos tu pedido <strong>#${pedido.id.slice(0, 8)}</strong>. ${pickup ? 'Te contactaremos para coordinar el lugar y horario del retiro.' : 'Te avisamos apenas esté despachado.'}
     </p>
     <table style="width:100%; border-collapse:collapse;">
       ${listaItems(pedido.items)}
@@ -60,7 +61,7 @@ export function plantillaConfirmacionPedido(pedido: Pedido): string {
     </div>
     ${
       pedido.zonaEnvio
-        ? `<p style="font-size:13px; color:#666; margin-top:12px;">📍 Envío a ${pedido.zonaEnvio}</p>`
+        ? `<p style="font-size:13px; color:#666; margin-top:12px;">${pickup ? '🌱 Retiro' : '📍 Envío a'} ${pedido.zonaEnvio}</p>`
         : ''
     }
   `);

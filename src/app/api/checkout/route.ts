@@ -16,6 +16,7 @@ import { CatalogRepository } from '@/lib/catalog/catalog-repository';
 import { CYBER_DELIVERY_DATE } from '@/lib/catalog/cyber-pricing';
 
 type ProductionCheckoutRequest = CatalogCheckoutRequest & {
+  fulfillmentMethod?: 'delivery' | 'pickup';
   cliente: CatalogCheckoutRequest['cliente'] & { comuna?: string };
   fechaEntrega?: string | null;
   resumePedidoId?: string | number | null;
@@ -97,7 +98,7 @@ async function resumeCheckoutOrder(
     customerId: string;
     total: number;
     items: unknown[];
-    shippingZoneId: string;
+    shippingZoneId: string | null;
     deliveryDate: string;
     paymentMethod: string;
   },
@@ -118,7 +119,7 @@ async function resumeCheckoutOrder(
     && String(existing.source_channel || '') === 'web'
     && String(existing.payment_status || '') === 'pending'
     && Number(existing.total || 0) === Math.round(input.total)
-    && String(existing.shipping_zone_id || '') === input.shippingZoneId
+    && String(existing.shipping_zone_id || '') === String(input.shippingZoneId || '')
     && String(existing.fecha_entrega || '') === input.deliveryDate
     && JSON.stringify(normalizedResumeItems(existing.items)) === JSON.stringify(normalizedResumeItems(input.items));
 
@@ -167,9 +168,12 @@ export async function POST(req: NextRequest) {
   const idempotencyKey = req.headers.get('Idempotency-Key') || body.idempotencyKey;
   const comuna = String(body.cliente?.comuna || '').trim();
   const fechaEntrega = String(body.fechaEntrega || '').trim();
+  const fulfillmentMethod = body.fulfillmentMethod === 'pickup' ? 'pickup' : 'delivery';
   const paymentMethod = String(body.metodoPago || '').trim().toLowerCase();
 
-  if (!body.cliente?.nombre || !body.cliente?.telefono || !body.cliente?.direccion || !comuna || !fechaEntrega || !idempotencyKey) {
+  const needsDeliveryDetails = fulfillmentMethod === 'delivery';
+  if (!body.cliente?.nombre || !body.cliente?.telefono || !idempotencyKey
+    || (needsDeliveryDetails && (!body.cliente?.direccion || !comuna || !fechaEntrega))) {
     return NextResponse.json({ error: 'Faltan datos del cliente o de la entrega.' }, { status: 400 });
   }
   if (!['mercadopago', 'whatsapp', 'flow'].includes(paymentMethod)) {
@@ -209,38 +213,42 @@ export async function POST(req: NextRequest) {
   const capabilities = getSchemaCapabilities();
   const business = await new BusinessRepository(supabase).requireDefault();
 
-  const deliveryBlock = await getDeliveryDateBlock(supabase, business.id, fechaEntrega);
-  if (deliveryBlock.blocked) {
-    return NextResponse.json(
-      { error: deliveryBlock.reason || 'La fecha de entrega seleccionada ya no está disponible.' },
-      { status: 400 },
-    );
+  if (needsDeliveryDetails) {
+    const deliveryBlock = await getDeliveryDateBlock(supabase, business.id, fechaEntrega);
+    if (deliveryBlock.blocked) {
+      return NextResponse.json(
+        { error: deliveryBlock.reason || 'La fecha de entrega seleccionada ya no está disponible.' },
+        { status: 400 },
+      );
+    }
+
+    const allowedDates = await validDeliveryDates((body.items || []).map((item) => item.productoId));
+    if (!allowedDates.includes(fechaEntrega)) {
+      return NextResponse.json({ error: 'La fecha de entrega seleccionada ya no está disponible.' }, { status: 400 });
+    }
   }
 
-  const allowedDates = await validDeliveryDates((body.items || []).map((item) => item.productoId));
-  if (!allowedDates.includes(fechaEntrega)) {
-    return NextResponse.json({ error: 'La fecha de entrega seleccionada ya no está disponible.' }, { status: 400 });
+  if (needsDeliveryDetails) {
+    if (!body.zonaId) {
+      return NextResponse.json({ error: 'Selecciona una zona de despacho.' }, { status: 400 });
+    }
+    const { data: selectedZone, error: zoneError } = await supabase
+      .from('zonas')
+      .select('id,comunas,precio')
+      .eq('id', body.zonaId)
+      .maybeSingle();
+    if (zoneError) throw zoneError;
+    if (!selectedZone) return NextResponse.json({ error: 'Zona de despacho inválida.' }, { status: 400 });
+    const zoneCommunes = String(selectedZone.comunas || '')
+      .split(',')
+      .map((item) => item.trim().toLocaleLowerCase('es-CL'))
+      .filter(Boolean);
+    if (zoneCommunes.length && !zoneCommunes.includes(comuna.toLocaleLowerCase('es-CL'))) {
+      return NextResponse.json({ error: 'La comuna no corresponde a la zona de despacho seleccionada.' }, { status: 400 });
+    }
   }
 
-  if (!body.zonaId) {
-    return NextResponse.json({ error: 'Selecciona una zona de despacho.' }, { status: 400 });
-  }
-  const { data: selectedZone, error: zoneError } = await supabase
-    .from('zonas')
-    .select('id,comunas,precio')
-    .eq('id', body.zonaId)
-    .maybeSingle();
-  if (zoneError) throw zoneError;
-  if (!selectedZone) return NextResponse.json({ error: 'Zona de despacho inválida.' }, { status: 400 });
-  const zoneCommunes = String(selectedZone.comunas || '')
-    .split(',')
-    .map((item) => item.trim().toLocaleLowerCase('es-CL'))
-    .filter(Boolean);
-  if (zoneCommunes.length && !zoneCommunes.includes(comuna.toLocaleLowerCase('es-CL'))) {
-    return NextResponse.json({ error: 'La comuna no corresponde a la zona de despacho seleccionada.' }, { status: 400 });
-  }
-
-  const calculo = await calcularPedido(body, business.id);
+  const calculo = await calcularPedido({ ...body, zonaId: needsDeliveryDetails ? body.zonaId : null }, business.id);
   if (!calculo.ok) {
     return NextResponse.json({ error: calculo.error }, { status: 400 });
   }
@@ -273,7 +281,7 @@ export async function POST(req: NextRequest) {
     email: body.cliente.email,
     phone: body.cliente.telefono,
     nombre: body.cliente.nombre,
-    direccion: body.cliente.direccion,
+    direccion: needsDeliveryDetails ? body.cliente.direccion : null,
     comuna,
   });
 
@@ -294,7 +302,7 @@ export async function POST(req: NextRequest) {
     customerId: customer.id,
     total: totalConFidelidad,
     items: itemsFinales,
-    shippingZoneId: body.zonaId,
+    shippingZoneId: needsDeliveryDetails ? body.zonaId : null,
     deliveryDate: fechaEntrega,
     paymentMethod,
   });
@@ -306,14 +314,14 @@ export async function POST(req: NextRequest) {
     customerEmail: customer.email || null,
     customerName: body.cliente.nombre,
     customerPhone: customer.phone || body.cliente.telefono,
-    address: body.cliente.direccion || null,
-    comuna,
+    address: needsDeliveryDetails ? body.cliente.direccion || null : null,
+    comuna: needsDeliveryDetails ? comuna : null,
     items: itemsFinales,
     total: totalConFidelidad,
     paymentMethod,
     shippingCost: calculo.costoEnvio || 0,
-    shippingZoneId: body.zonaId,
-    shippingZoneName: calculo.zonaNombre || null,
+    shippingZoneId: needsDeliveryDetails ? body.zonaId : null,
+    shippingZoneName: needsDeliveryDetails ? calculo.zonaNombre || null : 'Retiro en punto acordado',
     loyaltyDiscount: descuentoFidelidad,
     loyaltyPointsRedeemed: puntosCanjeados,
     discountTotal: (calculo.descuentoCupon || 0) + descuentoFidelidad,
@@ -322,13 +330,25 @@ export async function POST(req: NextRequest) {
     notes: body.notas || null,
   });
 
+  // The existing checkout RPC writes p_address back to the CRM contact. A pickup
+  // order has no shipping address, so restore a previously saved address rather
+  // than clearing the customer's profile.
+  if (!needsDeliveryDetails && customer.direccion) {
+    const { error: addressRestoreError } = await supabase
+      .from('omnichannel_contacts')
+      .update({ direccion: customer.direccion })
+      .eq('id', customer.id)
+      .eq('business_unit_id', business.id);
+    if (addressRestoreError) throw addressRestoreError;
+  }
+
   const { error: deliveryDetailsError } = await supabase
     .from('pedidos')
     .update({
-      fecha_entrega: fechaEntrega,
+      fecha_entrega: needsDeliveryDetails ? fechaEntrega : null,
       notas: body.notas?.trim() || null,
-      comuna,
-      direccion: body.cliente.direccion,
+      comuna: needsDeliveryDetails ? comuna : null,
+      direccion: needsDeliveryDetails ? body.cliente.direccion : null,
     })
     .eq('id', Number(pedido.id));
   if (deliveryDetailsError) throw deliveryDetailsError;
@@ -340,9 +360,9 @@ export async function POST(req: NextRequest) {
       html: plantillaConfirmacionPedido({
         ...pedido,
         id: String(pedido.id),
-        cliente: { ...body.cliente, comuna },
-        fechaDespacho: fechaEntrega,
-        zonaEnvio: calculo.zonaNombre,
+        cliente: { ...body.cliente, comuna: needsDeliveryDetails ? comuna : '' },
+        fechaDespacho: needsDeliveryDetails ? fechaEntrega : 'Retiro en punto acordado',
+        zonaEnvio: needsDeliveryDetails ? calculo.zonaNombre : 'Retiro en punto acordado',
         costoEnvio: calculo.costoEnvio,
       } as unknown as Pedido),
     }).then((res) => {

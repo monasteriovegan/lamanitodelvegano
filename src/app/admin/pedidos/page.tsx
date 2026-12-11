@@ -113,6 +113,7 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
   const orderRepository = new OrderRepository(supabase);
   const allOrders = await orderRepository.list();
   const isClosed = (order: any) => ['cancelled', 'delivered'].includes(String(order.status || '').toLowerCase());
+  const isPickup = (order: any) => String(order.shipping_zone_name || '').toLowerCase() === 'retiro en punto acordado';
   const historicalOrders = allOrders.filter((order: any) => isClosed(order)
     || isDeliveryDateBefore(order.delivery_date, today));
   const historyPeriods = Array.from(new Set(historicalOrders
@@ -132,7 +133,7 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
     if (row.status) counts[row.status] = (counts[row.status] || 0) + 1;
   });
   const totalCount = viewOrders.length;
-  const deliverySummary = summarizeDeliveryDates(showingHistory ? periodHistoryOrders : upcomingOrders);
+  const deliverySummary = summarizeDeliveryDates((showingHistory ? periodHistoryOrders : upcomingOrders).filter((order: any) => !isPickup(order)));
   const searchOrders = status && status !== 'todos'
     ? viewOrders.filter((order: any) => order.status === status)
     : viewOrders;
@@ -285,7 +286,9 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
                   <td className="px-3 py-3"><div className="flex flex-col items-start gap-1"><span className={`inline-flex text-[10px] font-mono font-bold px-2.5 py-1 rounded-full border ${payment.className}`}>Pago: {payment.label}</span><span className="text-[10px] font-semibold text-white/70">Medio: {paymentMethodLabel(o.payment_method)}</span></div></td>
                   <td className="px-3 py-3"><span className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-full border ${channel.className}`}><span aria-hidden="true">{channel.icon}</span>{channel.label}</span></td>
                   <td className="px-3 py-3 text-xs">
-                    {o.delivery_date
+                    {isPickup(o)
+                      ? <span className="font-semibold text-neon">🌱 Retiro por coordinar</span>
+                      : o.delivery_date
                       ? <span className="font-semibold text-white">📅 {formatDeliveryDateLong(o.delivery_date)}</span>
                       : <span className="font-semibold text-amber-300">⚠️ Fecha pendiente</span>}
                   </td>
@@ -321,8 +324,8 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
                 <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full font-semibold border" style={{ backgroundColor: colorStyle.bg, color: colorStyle.text, borderColor: colorStyle.border }}>{STATUS_LABELS[opStatus] || opStatus}</span>
               </div>
               <div><div className="font-semibold text-white text-sm">{o.customer_name || 'Sin nombre'}</div><div className="text-xs text-muted">{[o.customer_email, o.customer_phone].filter(Boolean).join(' · ')}</div></div>
-              <div className={`rounded-lg border px-3 py-2 text-xs font-bold ${o.delivery_date ? 'border-neon/20 bg-neon/[0.06] text-white' : 'border-amber-400/25 bg-amber-400/10 text-amber-200'}`}>
-                {o.delivery_date ? `📅 Entrega: ${formatDeliveryDateLong(o.delivery_date)}` : '⚠️ Fecha de entrega pendiente'}
+              <div className={`rounded-lg border px-3 py-2 text-xs font-bold ${o.delivery_date || isPickup(o) ? 'border-neon/20 bg-neon/[0.06] text-white' : 'border-amber-400/25 bg-amber-400/10 text-amber-200'}`}>
+                {isPickup(o) ? '🌱 Retiro: lugar y horario por coordinar' : o.delivery_date ? `📅 Entrega: ${formatDeliveryDateLong(o.delivery_date)}` : '⚠️ Fecha de entrega pendiente'}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-col items-start gap-1"><span className={`inline-flex text-[10px] font-mono font-bold px-2.5 py-1 rounded-full border ${payment.className}`}>Pago: {payment.label}</span><span className="text-[10px] font-semibold text-white/70">Medio: {paymentMethodLabel(o.payment_method)}</span></div>{o.print_count > 0 && <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">✓ {o.print_count > 1 ? `Reimpreso (${o.print_count})` : 'Impreso'}</span>}</div>
               <div className="flex items-center justify-between pt-2 border-t border-white/5"><span className="font-bold text-white text-base font-display">{fmtCLP(o.total || 0)}</span><Link href={`/admin/pedidos/${o.id}`} className="bg-white/5 hover:bg-neon hover:text-[#020705] border border-white/10 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white transition-all">Gestionar →</Link></div>
