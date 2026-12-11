@@ -17,7 +17,7 @@ export async function Hero() {
           <Link href="/cyber-day-chocolatoso-2026#offer-duo-barras-rellenas" className="btnw inline-block">Ver ofertas Cyber 🛒</Link>
         </div>
         <Link href="/cyber-day-chocolatoso-2026#offer-duo-barras-rellenas" className="mx-auto block w-full max-w-[420px] overflow-hidden rounded-2xl border border-[#c99942]/40">
-          <SafeStorageImage src={cyber.bannerImage} alt="Cyber Chocolatoso: dos barras rellenas de 120 g por $17.900" className="h-auto w-full object-contain" fallback={null} />
+          <SafeStorageImage src={cyber.bannerImage} alt="Cyber Chocolatoso: dos barras rellenas de 120 g por $17.900" className="h-auto w-full object-contain" loading="eager" fetchPriority="high" fallback={null} />
         </Link>
       </div>
     </section>
@@ -38,6 +38,8 @@ export async function Hero() {
           src={hero.imageUrl}
           alt={hero.imageAlt}
           className="absolute inset-0 -z-10 h-full w-full object-cover opacity-45"
+          loading="eager"
+          fetchPriority="high"
           fallback={null}
         />}
         <div className="absolute inset-0 -z-10 bg-gradient-to-b from-[#102c1b]/70 via-[#102c1b]/80 to-[#06130c]" />
