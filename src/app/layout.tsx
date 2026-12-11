@@ -39,7 +39,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="es">
       <body className="antialiased">
         <Suspense fallback={null}>
-          <AnalyticsScripts metaPixelId={integraciones?.meta_pixel_id} ga4Id={integraciones?.ga4_measurement_id} />
+          <AnalyticsScripts
+            metaPixelId={integraciones?.meta_pixel_id || process.env.META_PIXEL_ID}
+            ga4Id={integraciones?.ga4_measurement_id}
+          />
         </Suspense>
         <CartProvider>{children}</CartProvider>
       </body>

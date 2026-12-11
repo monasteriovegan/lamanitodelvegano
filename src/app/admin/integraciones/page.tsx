@@ -111,7 +111,7 @@ export default async function AdminIntegracionesPage() {
           <p className="text-[11px] text-muted mb-3">Configura las mediciones públicas necesarias para campañas y analítica.</p>
           <div className="mt-2 mb-3">
             <label className="block text-xs text-muted mb-1.5">Meta Pixel ID</label>
-            <input name="meta_pixel_id" placeholder="1234567890123456" defaultValue={integraciones?.meta_pixel_id || ''} className="w-full bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
+            <input name="meta_pixel_id" placeholder="1234567890123456" defaultValue={integraciones?.meta_pixel_id || process.env.META_PIXEL_ID || ''} className="w-full bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
           </div>
           <div>
             <label className="block text-xs text-muted mb-1.5">Google Analytics 4 — Measurement ID</label>

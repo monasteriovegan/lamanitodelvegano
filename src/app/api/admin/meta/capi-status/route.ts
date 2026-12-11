@@ -12,7 +12,7 @@ export async function GET() {
     .select('meta_pixel_id')
     .eq('id', 'global')
     .maybeSingle();
-  const datasetId = String(config?.meta_pixel_id || '').trim();
+  const datasetId = String(config?.meta_pixel_id || process.env.META_PIXEL_ID || '').trim();
 
   if (!token || !datasetId) {
     return NextResponse.json({
