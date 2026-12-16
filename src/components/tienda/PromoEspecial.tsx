@@ -14,28 +14,15 @@ interface PromoEspecialProps {
 }
 
 export function PromoEspecial({ ajustes, productos }: PromoEspecialProps) {
-  const { items, addItem } = useCart();
-
   const activa = ajustes.promo_activa ?? false;
   const imgUrl = ajustes.promo_imagen_url ?? '';
-  const prodId = ajustes.promo_producto_id ?? '';
-
-  const producto = useMemo(() => {
-    if (!prodId) return null;
-    return productos.find((p) => p.id === prodId) || null;
-  }, [prodId, productos]);
 
   // Si no está activa o no hay imagen promocional, no renderizar nada.
   if (!activa || !imgUrl) return null;
 
   const navidadProducts = getNavidadProducts(productos);
 
-  return (
-    <>
-      <NavidadCampaignCover imgUrl={imgUrl} productos={navidadProducts} />
-      {producto && <PromoEspecialContenido producto={producto} imgUrl={imgUrl} itemsInCart={items} addItem={addItem} />}
-    </>
-  );
+  return <NavidadCampaignCover imgUrl={imgUrl} productos={navidadProducts} />;
 }
 
 function NavidadCampaignCover({ imgUrl, productos }: { imgUrl: string; productos: Producto[] }) {
