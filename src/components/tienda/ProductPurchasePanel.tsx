@@ -19,9 +19,12 @@ export function ProductPurchasePanel({ producto, onAdded }: { producto: Producto
   const hasCanonicalVariants = Boolean(producto.variants && producto.variants.length > 0);
   const canonicalVariants = producto.variants || [];
   const canonicalOptionGroups = producto.optionGroups || [];
+  const preferredCanonicalVariantIdx = producto.slug === 'promocion-24-bombones'
+    ? Math.max(0, canonicalVariants.findIndex((variant) => /24\s*unidades/i.test(variant.name)))
+    : 0;
 
   // Canonical state
-  const [canonicalVariantIdx, setCanonicalVariantIdx] = useState(0);
+  const [canonicalVariantIdx, setCanonicalVariantIdx] = useState(preferredCanonicalVariantIdx);
   const [optionsState, setOptionsState] = useState<Record<string, Record<string, number>>>(() =>
     buildInitialOptionState(canonicalOptionGroups),
   );

@@ -267,6 +267,17 @@ export async function syncDulcesCatalog(db: SupabaseClient, explicitBusinessUnit
     }
   }
 
+  // La portada navideña promociona la caja de 24 bombones; mantener esa
+  // gráfica como imagen principal de la landing, sin modificar sus variantes.
+  const { error: bombonesImageError } = await db.from('productos')
+    .update({
+      imagen_url: 'https://lamanitodelvegano.cl/campaigns/navidad-2026/bombones-24-navidad.png',
+      images: ['https://lamanitodelvegano.cl/campaigns/navidad-2026/bombones-24-navidad.png'],
+    })
+    .eq('business_unit_id', businessId)
+    .eq('slug', 'promocion-24-bombones');
+  if (bombonesImageError) console.error('Error updating Bombones landing image:', bombonesImageError);
+
   // 3. Variantes
   const variantsToSync = [
     { productSlug: 'explosion-supernova', sku: 'LMV-SUPERNOVA-110', name: '120 g', price: 10900, compare_at_price: 14900, weight_grams: 120, units_included: 1, selection_quantity: 0, sort_order: 10 },
