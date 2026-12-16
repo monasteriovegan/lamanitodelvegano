@@ -4,6 +4,7 @@ import type { Producto } from '@/types/domain';
 // tanto en la portada como en la cuadrícula general del catálogo.
 export const NAVIDAD_PRODUCT_SLUGS = [
   'casita-navidena-vegana',
+  'caja-macarons-box-chocolatosa',
   'pack-navideno',
   'pan-de-pascua-navideno',
   'cola-de-mono-vegano',

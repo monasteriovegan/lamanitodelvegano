@@ -14,7 +14,7 @@ export async function syncDulcesCatalog(db: SupabaseClient, explicitBusinessUnit
   ], { onConflict: 'id' });
 
   // 2. Productos
-  const productsToSync: Array<Record<string, any>> = [
+  const productsToSync: Array<Record<string, unknown>> = [
     {
       business_unit_id: businessId,
       nombre: 'Protein Balls',
@@ -222,6 +222,29 @@ export async function syncDulcesCatalog(db: SupabaseClient, explicitBusinessUnit
       is_featured: true,
       is_new: true,
     },
+    {
+      business_unit_id: businessId,
+      nombre: 'Caja de Macarons + Box Chocolatosa',
+      slug: 'caja-macarons-box-chocolatosa',
+      categoria: 'Chocolatería y dulces',
+      category_id: 'chocolateria-dulces',
+      descripcion: 'Edición navideña vegana con una caja de macarons surtidos y una Box Chocolatosa artesanal. Ideal para regalar y compartir.',
+      precio: 49000,
+      precio_anterior: null,
+      emoji: '🎁',
+      color_fondo: '#2b170f',
+      imagen_url: 'https://lamanitodelvegano.cl/campaigns/navidad-2026/caja-macarons-box-chocolatosa.png',
+      images: ['https://lamanitodelvegano.cl/campaigns/navidad-2026/caja-macarons-box-chocolatosa.png'],
+      sku: 'LMV-MACARONS-BOX-CHOCO',
+      weight_grams: null,
+      gluten_free: false,
+      nut_free: false,
+      activo: true,
+      maneja_stock: false,
+      destacado: true,
+      is_featured: true,
+      is_new: true,
+    },
   ];
 
   const productMap = new Map<string, string>();
@@ -235,12 +258,12 @@ export async function syncDulcesCatalog(db: SupabaseClient, explicitBusinessUnit
       .maybeSingle();
 
     if (existing?.id) {
-      productMap.set(prod.slug, existing.id);
+      productMap.set(String(prod.slug), existing.id);
       await db.from('productos').update(prod).eq('id', existing.id);
     } else {
       const { data: created, error } = await db.from('productos').insert(prod).select('id').single();
       if (error) console.error('Error creating product:', prod.slug, error);
-      if (created?.id) productMap.set(prod.slug, created.id);
+      if (created?.id) productMap.set(String(prod.slug), created.id);
     }
   }
 
@@ -261,6 +284,7 @@ export async function syncDulcesCatalog(db: SupabaseClient, explicitBusinessUnit
     { productSlug: 'pan-de-pascua-navideno', sku: 'LMV-PAN-ESP-900', name: 'Especial La Manito · 900 g', price: 12900, compare_at_price: null, weight_grams: 900, units_included: 1, selection_quantity: 0, sort_order: 40 },
     { productSlug: 'pack-navideno', sku: 'LMV-PACK-NAVIDAD-01', name: 'Pack completo', price: 14900, compare_at_price: null, weight_grams: 1500, units_included: 1, selection_quantity: 0, sort_order: 10 },
     { productSlug: 'casita-navidena-vegana', sku: 'LMV-CASITA-NAVIDAD-01', name: 'Casita completa', price: 27900, compare_at_price: null, weight_grams: null, units_included: 1, selection_quantity: 0, sort_order: 10 },
+    { productSlug: 'caja-macarons-box-chocolatosa', sku: 'LMV-MACARONS-BOX-CHOCO-01', name: 'Caja de macarons + Box Chocolatosa', price: 49000, compare_at_price: null, weight_grams: null, units_included: 1, selection_quantity: 0, sort_order: 10 },
 
     { productSlug: 'protein-balls', sku: 'LMV-PBALL-09', name: '9 unidades', price: 10900, compare_at_price: null, weight_grams: null, units_included: 9, selection_quantity: 9, sort_order: 10 },
     { productSlug: 'protein-balls', sku: 'LMV-PBALL-15', name: '15 unidades', price: 15900, compare_at_price: null, weight_grams: null, units_included: 15, selection_quantity: 15, sort_order: 20 },
@@ -310,6 +334,40 @@ export async function syncDulcesCatalog(db: SupabaseClient, explicitBusinessUnit
       onConflict: 'business_unit_id,sku',
     });
     if (error) console.error('Error upserting variant:', v.sku, error);
+  }
+
+  // Mantener el producto dentro de la campaña navideña vigente. La portada
+  // usa NAVIDAD_PRODUCT_SLUGS, mientras que esta relación alimenta el
+  // catálogo de temporada y sus canales públicos.
+  const christmasProductId = productMap.get('caja-macarons-box-chocolatosa');
+  if (christmasProductId) {
+    const { data: christmasSeason, error: christmasSeasonError } = await db
+      .from('seasons')
+      .select('id')
+      .eq('business_unit_id', businessId)
+      .eq('campaign_tag', 'navidad-2026')
+      .maybeSingle();
+
+    if (christmasSeasonError) {
+      console.error('Error loading Navidad season:', christmasSeasonError);
+    } else if (christmasSeason?.id) {
+      const { error: christmasLinkError } = await db.from('season_products').upsert({
+        season_id: christmasSeason.id,
+        product_id: christmasProductId,
+        visible_web: true,
+        visible_whatsapp: true,
+        visible_instagram: true,
+        available_to_remy: true,
+        is_featured: true,
+        sort_order: 20,
+        campaign_name: 'Caja de Macarons + Box Chocolatosa',
+        campaign_description: 'Edición navideña con macarons surtidos y Box Chocolatosa vegana.',
+        campaign_image_url: '/campaigns/navidad-2026/caja-macarons-box-chocolatosa.png',
+        campaign_alt_text: 'Caja navideña de macarons y chocolates veganos',
+        presentation_slot: 'featured',
+      }, { onConflict: 'season_id,product_id' });
+      if (christmasLinkError) console.error('Error linking Christmas product:', christmasLinkError);
+    }
   }
 
   // 4. Option Groups & Values
