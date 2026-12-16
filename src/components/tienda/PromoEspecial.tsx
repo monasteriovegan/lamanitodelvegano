@@ -36,9 +36,9 @@ function NavidadCampaignCover({ imgUrl, productos }: { imgUrl: string; productos
         </div>
 
         <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 lg:grid-cols-5">
-          <Link href="#catalogo" className="group relative col-span-2 row-span-2 aspect-[3/4] overflow-hidden rounded-2xl border border-[#f3d59b]/35 bg-[#24170e] sm:col-span-2">
-            <SafeStorageImage src={imgUrl} alt="Campaña navideña de La Manito del Vegano" className="absolute inset-0 h-full w-full object-contain object-center p-1 transition duration-500 group-hover:scale-[1.02]" fallback={<div className="flex h-full items-center justify-center text-7xl">🎄</div>} />
-            <span className="absolute inset-x-3 bottom-3 rounded-xl bg-black/65 px-3 py-2 text-center text-xs font-bold text-white backdrop-blur-sm">Ver campaña completa ↓</span>
+          <Link href="/productos/promocion-24-bombones" className="group relative col-span-2 row-span-2 aspect-[3/4] overflow-hidden rounded-2xl border border-[#f3d59b]/35 bg-[#24170e] sm:col-span-2">
+            <SafeStorageImage src={imgUrl} alt="Bombones artesanales veganos" className="absolute inset-0 h-full w-full object-contain object-center p-1 transition duration-500 group-hover:scale-[1.02]" fallback={<div className="flex h-full items-center justify-center text-7xl">🎄</div>} />
+            <span className="absolute inset-x-3 bottom-3 rounded-xl bg-black/65 px-3 py-2 text-center text-xs font-bold text-white backdrop-blur-sm">Ver producto y comprar →</span>
           </Link>
 
           {productos.map((producto) => (
