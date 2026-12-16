@@ -20,7 +20,7 @@ export function CampaignFeaturedGrid({ products }: {
               <SafeStorageImage
                 src={image}
                 alt={product.campaignAltText || name}
-                className="absolute inset-0 h-full w-full object-contain transition duration-500 group-hover:scale-[1.015]"
+                className="absolute inset-0 h-full w-full object-contain"
                 fallback={<div className="flex h-full items-center justify-center text-5xl">🍫</div>}
               />
             </div>

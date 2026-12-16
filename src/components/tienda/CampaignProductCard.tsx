@@ -52,7 +52,7 @@ export function CampaignProductCard({ product, campaignTag }: {
   return (
     <article className="w-full max-w-full overflow-hidden rounded-3xl border border-white/10 bg-[#07130e] shadow-[0_18px_70px_rgba(0,0,0,0.35)]">
       <Link href={`/productos/${product.slug}`} className="relative block aspect-square overflow-hidden bg-[#132d22]">
-        <SafeStorageImage src={image} alt={product.campaignAltText || name} className="absolute inset-0 h-full w-full object-contain transition duration-500 hover:scale-[1.02]" fallback={<div className="flex h-full flex-col items-center justify-center gap-3 bg-[radial-gradient(circle_at_top,#244b39,#07130e_70%)] px-8 text-center"><span className="text-6xl">🌱</span><span className="font-display text-xl font-extrabold text-white">{name}</span><span className="text-xs text-white/55">Pack por encargo</span></div>} />
+        <SafeStorageImage src={image} alt={product.campaignAltText || name} className="absolute inset-0 h-full w-full object-contain" fallback={<div className="flex h-full flex-col items-center justify-center gap-3 bg-[radial-gradient(circle_at_top,#244b39,#07130e_70%)] px-8 text-center"><span className="text-6xl">🌱</span><span className="font-display text-xl font-extrabold text-white">{name}</span><span className="text-xs text-white/55">Pack por encargo</span></div>} />
       </Link>
       <div className="space-y-5 p-5 sm:p-6">
         <div><p className="mb-1 text-[11px] font-bold uppercase tracking-[0.18em] text-neon">100% vegano · Solo por encargo</p><h2 className="font-display text-2xl font-extrabold text-white">{name}</h2>{description && <p className="mt-2 text-sm leading-6 text-white/65">{description}</p>}</div>

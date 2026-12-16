@@ -91,7 +91,7 @@ function PromoEspecialContenido({
     return (
       <section className="px-4 py-4 max-w-[600px] mx-auto">
         <div className="rounded-2xl overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.5)] border border-[rgba(0,255,179,0.2)]">
-          <SafeStorageImage src={imgUrl} alt="Promoción Especial" className="w-full h-auto object-cover display-block" fallback={<div className="p-10 text-center text-5xl">🌱</div>} />
+          <SafeStorageImage src={imgUrl} alt="Promoción Especial" className="w-full h-auto object-contain display-block" fallback={<div className="p-10 text-center text-5xl">🌱</div>} />
         </div>
       </section>
     );

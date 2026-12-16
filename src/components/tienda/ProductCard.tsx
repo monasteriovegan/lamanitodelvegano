@@ -61,7 +61,7 @@ export function ProductCard({ producto, onOpenDetail }: { producto: Producto; on
         <SafeStorageImage
           src={producto.imagen_url}
           alt={producto.nombre}
-          className="absolute inset-0 w-full h-full object-cover transition-transform hover:scale-110"
+          className="absolute inset-0 w-full h-full object-contain"
           fallback={<span className="relative z-[1]">{producto.emoji || '🌱'}</span>}
         />
         {producto.etiqueta && (
