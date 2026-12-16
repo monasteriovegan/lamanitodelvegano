@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { parseFormatos, parseVariedades } from '../pricing/formatos.ts';
 import { applyCyberPricing, CYBER_TAG, type CyberCampaignPricing } from './cyber-pricing.ts';
+import { isPublicCatalogProduct } from './public-visibility.ts';
 import { mapSeasonVariantOverride, seasonIsInWindow } from './seasonal-catalog.ts';
 import type {
   CatalogOptionGroup,
@@ -225,7 +226,10 @@ export class CatalogRepository {
       .order('destacado', { ascending: false })
       .order('nombre', { ascending: true });
     if (error) throw error;
-    const products = (data || []).map((row) => mapCatalogProductRow(businessUnitId, row)).filter((item): item is CatalogProduct => Boolean(item));
+    const products = (data || [])
+      .map((row) => mapCatalogProductRow(businessUnitId, row))
+      .filter((item): item is CatalogProduct => Boolean(item))
+      .filter(isPublicCatalogProduct);
     const campaign = await this.cyberPricing(businessUnitId);
     return attachPackComponentOptions(products.map((product) => applyCyberPricing(product, campaign)));
   }
@@ -238,7 +242,8 @@ export class CatalogRepository {
     const { data, error } = await query.maybeSingle();
     if (error) throw error;
     const product = mapCatalogProductRow(businessUnitId, data);
-    return product ? applyCyberPricing(product, await this.cyberPricing(businessUnitId)) : null;
+    if (!product || (!includeInactive && !isPublicCatalogProduct(product))) return null;
+    return applyCyberPricing(product, await this.cyberPricing(businessUnitId));
   }
 
   async getBySlug(businessUnitId: string, slug: string, includeInactive = false): Promise<CatalogProduct | null> {
@@ -249,6 +254,7 @@ export class CatalogRepository {
     const { data, error } = await query.maybeSingle();
     if (error) throw error;
     const product = mapCatalogProductRow(businessUnitId, data);
-    return product ? applyCyberPricing(product, await this.cyberPricing(businessUnitId)) : null;
+    if (!product || (!includeInactive && !isPublicCatalogProduct(product))) return null;
+    return applyCyberPricing(product, await this.cyberPricing(businessUnitId));
   }
 }
