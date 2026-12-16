@@ -161,6 +161,8 @@ export async function syncDulcesCatalog(db: SupabaseClient, explicitBusinessUnit
     { productSlug: 'promocion-24-bombones', sku: 'LMV-BOMB-15', name: '15 unidades', price: 16900, compare_at_price: 19900, weight_grams: null, units_included: 15, selection_quantity: 15, sort_order: 20 },
     { productSlug: 'promocion-24-bombones', sku: 'LMV-BOMB-24', name: '24 unidades', price: 19900, compare_at_price: 24900, weight_grams: null, units_included: 24, selection_quantity: 24, sort_order: 30 },
 
+    { productSlug: 'box-chocolatosa', sku: 'LMV-BOX-CHOCO-80G', name: '80 g', price: 27900, compare_at_price: null, weight_grams: 80, units_included: 1, selection_quantity: 0, sort_order: 10 },
+
     { productSlug: 'protein-balls', sku: 'LMV-PBALL-09', name: '9 unidades', price: 10900, compare_at_price: null, weight_grams: null, units_included: 9, selection_quantity: 9, sort_order: 10 },
     { productSlug: 'protein-balls', sku: 'LMV-PBALL-15', name: '15 unidades', price: 15900, compare_at_price: null, weight_grams: null, units_included: 15, selection_quantity: 15, sort_order: 20 },
     { productSlug: 'protein-balls', sku: 'LMV-PBALL-24', name: '24 unidades', price: 19900, compare_at_price: null, weight_grams: null, units_included: 24, selection_quantity: 24, sort_order: 30 },
