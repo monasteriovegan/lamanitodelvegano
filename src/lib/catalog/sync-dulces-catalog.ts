@@ -95,8 +95,8 @@ export async function syncDulcesCatalog(db: SupabaseClient, explicitBusinessUnit
       precio_anterior: 12900,
       emoji: '🍫',
       color_fondo: '#1e3522',
-      imagen_url: 'https://lamanitodelvegano.cl/products/barra-dubai.jpg',
-      images: ['https://lamanitodelvegano.cl/products/barra-dubai.jpg'],
+      imagen_url: 'https://lamanitodelvegano.cl/campaigns/navidad-2026/barra-dubai.png',
+      images: ['https://lamanitodelvegano.cl/campaigns/navidad-2026/barra-dubai.png'],
       sku: 'LMV-DUBAI',
       weight_grams: 120,
       gluten_free: false,
@@ -154,25 +154,41 @@ export async function syncDulcesCatalog(db: SupabaseClient, explicitBusinessUnit
 
   // 3. Variantes
   const variantsToSync = [
+    { productSlug: 'explosion-supernova', sku: 'LMV-SUPERNOVA-110', name: '120 g', price: 10900, compare_at_price: 14900, weight_grams: 120, units_included: 1, selection_quantity: 0, sort_order: 10 },
+    { productSlug: 'explosion-supernova', sku: 'LMV-SUPERNOVA-230', name: '240 g', price: 19900, compare_at_price: 24900, weight_grams: 240, units_included: 1, selection_quantity: 0, sort_order: 20 },
+
+    { productSlug: 'promocion-24-bombones', sku: 'LMV-BOMB-09', name: '9 unidades', price: 11900, compare_at_price: null, weight_grams: null, units_included: 9, selection_quantity: 9, sort_order: 10 },
+    { productSlug: 'promocion-24-bombones', sku: 'LMV-BOMB-15', name: '15 unidades', price: 16900, compare_at_price: 19900, weight_grams: null, units_included: 15, selection_quantity: 15, sort_order: 20 },
+    { productSlug: 'promocion-24-bombones', sku: 'LMV-BOMB-24', name: '24 unidades', price: 19900, compare_at_price: 24900, weight_grams: null, units_included: 24, selection_quantity: 24, sort_order: 30 },
+
     { productSlug: 'protein-balls', sku: 'LMV-PBALL-09', name: '9 unidades', price: 10900, compare_at_price: null, weight_grams: null, units_included: 9, selection_quantity: 9, sort_order: 10 },
     { productSlug: 'protein-balls', sku: 'LMV-PBALL-15', name: '15 unidades', price: 15900, compare_at_price: null, weight_grams: null, units_included: 15, selection_quantity: 15, sort_order: 20 },
     { productSlug: 'protein-balls', sku: 'LMV-PBALL-24', name: '24 unidades', price: 19900, compare_at_price: null, weight_grams: null, units_included: 24, selection_quantity: 24, sort_order: 30 },
 
-    { productSlug: 'brigadeiros-trufas-surtidos', sku: 'LMV-TRUFA-09', name: '9 unidades', price: 10900, compare_at_price: null, weight_grams: null, units_included: 9, selection_quantity: 9, sort_order: 10 },
-    { productSlug: 'brigadeiros-trufas-surtidos', sku: 'LMV-TRUFA-15', name: '15 unidades', price: 15900, compare_at_price: null, weight_grams: null, units_included: 15, selection_quantity: 15, sort_order: 20 },
-    { productSlug: 'brigadeiros-trufas-surtidos', sku: 'LMV-TRUFA-24', name: '24 unidades', price: 19900, compare_at_price: null, weight_grams: null, units_included: 24, selection_quantity: 24, sort_order: 30 },
+    { productSlug: 'brigadeiros-trufas-surtidos', sku: 'LMV-TRUFA-09', name: '9 unidades', price: 11900, compare_at_price: null, weight_grams: null, units_included: 9, selection_quantity: 9, sort_order: 10 },
+    { productSlug: 'brigadeiros-trufas-surtidos', sku: 'LMV-TRUFA-15', name: '15 unidades', price: 16900, compare_at_price: 19900, weight_grams: null, units_included: 15, selection_quantity: 15, sort_order: 20 },
+    { productSlug: 'brigadeiros-trufas-surtidos', sku: 'LMV-TRUFA-24', name: '24 unidades', price: 19900, compare_at_price: 24900, weight_grams: null, units_included: 24, selection_quantity: 24, sort_order: 30 },
 
     { productSlug: 'box-rollitos-canela', sku: 'LMV-ROLL-06', name: 'Box 6 unidades', price: 10900, compare_at_price: null, weight_grams: null, units_included: 6, selection_quantity: 6, sort_order: 10 },
 
     { productSlug: 'barra-dubai', sku: 'LMV-DUBAI-120G', name: '120 g', price: 10900, compare_at_price: 12900, weight_grams: 120, units_included: 1, selection_quantity: 0, sort_order: 10 },
-    { productSlug: 'barra-dubai', sku: 'LMV-DUBAI-240G', name: '240 g', price: 18900, compare_at_price: 21900, weight_grams: 240, units_included: 1, selection_quantity: 0, sort_order: 20 },
+    { productSlug: 'barra-dubai', sku: 'LMV-DUBAI-240G', name: '240 g', price: 19900, compare_at_price: 24900, weight_grams: 240, units_included: 1, selection_quantity: 0, sort_order: 20 },
 
     { productSlug: 'alfajores-canamo', sku: 'LMV-ALF-HEMP-01', name: '1 unidad', price: 3500, compare_at_price: null, weight_grams: 60, units_included: 1, selection_quantity: 1, sort_order: 10 },
     { productSlug: 'alfajores-canamo', sku: 'LMV-ALF-HEMP-04', name: 'Pack 4', price: 11900, compare_at_price: null, weight_grams: 240, units_included: 4, selection_quantity: 4, sort_order: 20 },
   ];
 
   for (const v of variantsToSync) {
-    const productId = productMap.get(v.productSlug);
+    let productId = productMap.get(v.productSlug);
+    if (!productId) {
+      const { data: existing } = await db
+        .from('productos')
+        .select('id')
+        .eq('business_unit_id', businessId)
+        .eq('slug', v.productSlug)
+        .maybeSingle();
+      productId = existing?.id;
+    }
     if (!productId) continue;
     const variantRow = {
       business_unit_id: businessId,
