@@ -39,7 +39,6 @@ export function formatPriceSummary(product: ProductPricingInput): PriceSummary {
   if (activeVariants.length > 1) {
     const sorted = [...activeVariants].sort((a, b) => a.price - b.price);
     const unitVariant = sorted[0];
-    const packVariant = sorted[sorted.length - 1];
 
     const formatVariant = (variant: typeof unitVariant) => {
       const quantity = Number(variant.selectionQuantity || 0);
@@ -48,11 +47,11 @@ export function formatPriceSummary(product: ProductPricingInput): PriceSummary {
         : `${variant.name || 'Formato'} — ${formatPriceCLP(variant.price)}`;
     };
     const unitQty = Number(unitVariant.selectionQuantity || 0);
-    const packSummary = `${formatVariant(unitVariant)} · ${formatVariant(packVariant)}`;
+    const packSummary = sorted.map(formatVariant).join(' · ');
 
     return {
       displayPrice: unitVariant.price,
-      formattedDisplayPrice: formatPriceCLP(unitVariant.price),
+      formattedDisplayPrice: `Desde ${formatPriceCLP(unitVariant.price)}`,
       originalPrice: product.precio_anterior || null,
       formattedOriginalPrice: product.precio_anterior ? formatPriceCLP(product.precio_anterior) : null,
       packSummary,

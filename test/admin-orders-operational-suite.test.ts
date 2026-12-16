@@ -128,7 +128,7 @@ test('Price summary helper: correctly formats structured pack prices and discoun
     ],
   };
   const summary = formatPriceSummary(prodWithPack as any);
-  assert.equal(summary.formattedDisplayPrice, '$2.900');
+  assert.equal(summary.formattedDisplayPrice, 'Desde $2.900');
   assert.equal(summary.packSummary, '1 por $2.900 · 10 por $23.900');
 
   const prodWithDiscount = {
