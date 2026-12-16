@@ -55,13 +55,17 @@ export function ProductDetailModal({ producto, onClose }: { producto: Producto; 
         </button>
 
         <div
-          className="w-full aspect-[16/9] rounded-xl flex items-center justify-center text-6xl mb-4 overflow-hidden relative"
-          style={{ background: producto.color_fondo || '#1B4332' }}
+          className="w-full min-h-[220px] rounded-xl flex items-center justify-center text-6xl mb-4 overflow-hidden relative"
+          style={{
+            background: producto.color_fondo || '#1B4332',
+            maxHeight: '55vh',
+          }}
         >
           <SafeStorageImage
             src={producto.imagen_url}
             alt={producto.nombre}
-            className="absolute inset-0 w-full h-full object-cover"
+            className="relative z-10 block w-full h-auto object-contain"
+            style={{ maxHeight: '55vh' }}
             fallback={<span>{producto.emoji || '🌱'}</span>}
           />
         </div>

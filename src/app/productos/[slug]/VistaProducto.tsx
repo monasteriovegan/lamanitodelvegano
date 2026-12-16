@@ -33,13 +33,17 @@ export function VistaProducto({ producto }: { producto: Producto }) {
       </div>
 
       <div
-        className="w-full aspect-square rounded-2xl flex items-center justify-center text-7xl mb-5 overflow-hidden relative"
-        style={{ background: producto.color_fondo || '#1B4332' }}
+        className="w-full min-h-[240px] rounded-2xl flex items-center justify-center text-7xl mb-5 overflow-hidden relative"
+        style={{
+          background: producto.color_fondo || '#1B4332',
+          maxHeight: 'min(78vh, 720px)',
+        }}
       >
         <SafeStorageImage
           src={producto.imagen_url}
           alt={producto.nombre}
-          className="absolute inset-0 w-full h-full object-cover"
+          className="relative z-10 block w-full h-auto object-contain"
+          style={{ maxHeight: 'min(78vh, 720px)' }}
           fallback={<span>{producto.emoji || '🌱'}</span>}
         />
       </div>
