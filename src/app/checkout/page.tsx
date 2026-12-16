@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import Script from 'next/script';
 import { SiteShell } from '@/components/layout/SiteShell';
 import { useCart } from '@/lib/cart/CartContext';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -12,16 +11,6 @@ import { trackContact, trackInitiateCheckout } from '@/lib/analytics/client';
 
 const FREE_SHIPPING_MINIMUM = 50_000;
 const PENDING_CHECKOUT_KEY = 'lmv_pending_checkout';
-
-type MercadoPagoBrickController = { unmount?: () => Promise<void> | void };
-type MercadoPagoBricks = { create: (type: string, containerId: string, settings: Record<string, unknown>) => Promise<MercadoPagoBrickController> };
-type MercadoPagoInstance = { bricks: () => MercadoPagoBricks };
-
-declare global {
-  interface Window {
-    MercadoPago?: new (publicKey: string, options?: { locale?: string }) => MercadoPagoInstance;
-  }
-}
 
 function CheckoutContent() {
   const router = useRouter();
@@ -42,11 +31,6 @@ function CheckoutContent() {
   const [email, setEmail] = useState('');
   const [notas, setNotas] = useState('');
   const [attribution, setAttribution] = useState<Record<string, string>>({});
-  const [pedidoId, setPedidoId] = useState<string | null>(null);
-  const [checkoutTotal, setCheckoutTotal] = useState<number | null>(null);
-  const [mercadoPagoReady, setMercadoPagoReady] = useState(false);
-  const cardBrickRef = useRef<MercadoPagoBrickController | null>(null);
-  const checkoutFormRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -110,78 +94,6 @@ function CheckoutContent() {
   }, [items]);
 
   useEffect(() => {
-    if (metodoPago !== 'mercadopago' || !pedidoId || checkoutTotal === null || !mercadoPagoReady) return;
-
-    const publicKey = process.env.NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY;
-    const MercadoPago = window.MercadoPago;
-    if (!publicKey || !MercadoPago) return;
-
-    let cancelled = false;
-    const renderBrick = async () => {
-      if (cardBrickRef.current?.unmount) await cardBrickRef.current.unmount();
-      if (cancelled) return;
-
-      const mercadoPago = new MercadoPago(publicKey, { locale: 'es-CL' });
-      const bricksBuilder = mercadoPago.bricks();
-      cardBrickRef.current = await bricksBuilder.create('cardPayment', 'cardPaymentBrick_container', {
-        initialization: { amount: checkoutTotal },
-        customization: {
-          visual: { style: { theme: 'dark' } },
-          texts: { formSubmit: 'Pagar con tarjeta' },
-        },
-        callbacks: {
-          onReady: () => setError(null),
-          onSubmit: async (formData: Record<string, unknown>) => {
-            if (!checkoutFormRef.current?.reportValidity()) {
-              setError('Completa primero tus datos de entrega y contacto.');
-              throw new Error('checkout_form_invalid');
-            }
-
-            setLoading(true);
-            setError(null);
-            try {
-              const paymentRes = await fetch('/api/pagos/mercadopago/card', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ pedidoId, cardData: formData }),
-              });
-              const paymentData = await paymentRes.json();
-              if (!paymentRes.ok) throw new Error(paymentData.error || 'No se pudo procesar el pago.');
-
-              clearCart();
-              sessionStorage.removeItem(PENDING_CHECKOUT_KEY);
-              router.push(`/pedido/${pedidoId}?status=success`);
-            } catch (paymentError) {
-              const message = paymentError instanceof Error ? paymentError.message : 'No se pudo procesar el pago.';
-              setError(message);
-              setLoading(false);
-              throw paymentError;
-            }
-          },
-          onError: () => {
-            setLoading(false);
-            setError('No se pudo cargar el formulario de tarjeta. Intenta nuevamente.');
-          },
-        },
-      });
-    };
-
-    renderBrick().catch((brickError) => {
-      if (!cancelled) {
-        console.error('mercadopago_card_brick_failed', brickError);
-        setError('No se pudo cargar el formulario de tarjeta. Intenta nuevamente.');
-      }
-    });
-
-    return () => {
-      cancelled = true;
-      const controller = cardBrickRef.current;
-      cardBrickRef.current = null;
-      if (controller?.unmount) void controller.unmount();
-    };
-  }, [metodoPago, pedidoId, checkoutTotal, mercadoPagoReady, clearCart, router]);
-
-  useEffect(() => {
     if (items.length === 0 || (!email && !telefono)) return;
     const timeoutId = setTimeout(() => {
       fetch('/api/carrito/guardar', {
@@ -213,7 +125,6 @@ function CheckoutContent() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (items.length === 0) return;
-    if (metodoPago === 'mercadopago' && pedidoId) return;
     setLoading(true);
     setError(null);
 
@@ -296,9 +207,21 @@ function CheckoutContent() {
         return;
       }
 
-      setPedidoId(pedidoId);
-      setCheckoutTotal(Number(checkoutData.total));
-      setLoading(false);
+      const pagoRes = await fetch('/api/pagos/mercadopago', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pedidoId }),
+      });
+      const pagoData = await pagoRes.json();
+
+      if (!pagoRes.ok) {
+        setError(pagoData.error || 'No se pudo iniciar el pago.');
+        setLoading(false);
+        return;
+      }
+
+      clearCart();
+      window.location.href = pagoData.init_point;
     } catch {
       setError('Error de conexión. Intenta de nuevo.');
       setLoading(false);
@@ -318,19 +241,10 @@ function CheckoutContent() {
 
   return (
     <SiteShell>
-      {metodoPago === 'mercadopago' && (
-        <Script
-          id="mercadopago-sdk"
-          src="https://sdk.mercadopago.com/js/v2"
-          strategy="afterInteractive"
-          onLoad={() => setMercadoPagoReady(true)}
-          onError={() => setError('No se pudo cargar Mercado Pago. Intenta nuevamente.')}
-        />
-      )}
       <main className="pt-[100px] px-4 pb-16 max-w-[480px] mx-auto">
         <h1 className="font-display font-bold text-xl text-white mb-6">🛒 Finalizar pedido</h1>
 
-        <form ref={checkoutFormRef} onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <input type="hidden" data-testid="checkout-idempotency-key" value={idempotencyKey} readOnly />
           <div className="bg-white/[0.03] border border-[rgba(0,255,179,0.1)] rounded-xl p-4">
             <h2 className="text-sm font-bold text-white mb-3">¿Cómo recibirás tu pedido?</h2>
@@ -357,7 +271,7 @@ function CheckoutContent() {
               <input required placeholder="Nombre completo" value={nombre} onChange={(e) => setNombre(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
               {fulfillmentMethod === 'delivery' && <input required placeholder="Dirección de despacho" value={direccion} onChange={(e) => setDireccion(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />}
               <input required placeholder="Teléfono (con código país)" value={telefono} onChange={(e) => setTelefono(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
-              <input type="email" required={metodoPago === 'mercadopago'} placeholder={metodoPago === 'mercadopago' ? 'Email (necesario para pagar)' : 'Email (opcional, para puntos de fidelidad)'} value={email} onChange={(e) => setEmail(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
+              <input type="email" placeholder="Email (opcional, para puntos de fidelidad)" value={email} onChange={(e) => setEmail(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
             </div>
           </div>
 
@@ -408,16 +322,12 @@ function CheckoutContent() {
                 { value: 'whatsapp', label: '💬 Coordinar por WhatsApp' },
               ].map((opt) => (
                 <label key={opt.value} className={`flex items-center gap-2 text-sm px-3 py-2.5 rounded-lg border cursor-pointer ${metodoPago === opt.value ? 'border-neon bg-[rgba(0,255,179,0.05)] text-white' : 'border-white/10 text-white/60'}`}>
-                  <input type="radio" name="metodoPago" value={opt.value} checked={metodoPago === opt.value} disabled={Boolean(pedidoId)} onChange={() => setMetodoPago(opt.value as typeof metodoPago)} className="accent-[#00ffb3]" />
+                  <input type="radio" name="metodoPago" value={opt.value} checked={metodoPago === opt.value} onChange={() => setMetodoPago(opt.value as typeof metodoPago)} className="accent-[#00ffb3]" />
                   {opt.label}
                 </label>
               ))}
             </div>
-            {metodoPago === 'mercadopago' && (
-              <p className="mt-2 text-xs text-white/50">
-                {pedidoId ? 'Completa el formulario de tarjeta que aparece abajo. No necesitas iniciar sesión en Mercado Pago.' : 'Pagarás con tarjeta de crédito o débito directamente aquí, sin iniciar sesión en Mercado Pago.'}
-              </p>
-            )}
+            {metodoPago === 'mercadopago' && <p className="mt-2 text-xs text-white/50">El pago se completa de forma segura en Mercado Pago.</p>}
           </div>
 
           {error && <div className="bg-[rgba(239,68,68,0.1)] border border-[rgba(239,68,68,0.3)] text-rojo text-sm rounded-xl p-3">{error}</div>}
@@ -428,20 +338,10 @@ function CheckoutContent() {
           </div>
           <p className="text-[10px] text-muted -mt-2">*El total final (con cupón aplicado) se confirma de forma segura en el servidor antes de procesar el pago.</p>
 
-          {(!pedidoId || metodoPago === 'whatsapp') && (
-            <button type="submit" disabled={loading || (fulfillmentMethod === 'delivery' && deliveryDates.length === 0)} className="w-full bg-neon text-[#020705] font-bold py-3.5 rounded-full text-sm shadow-[0_0_15px_rgba(0,255,179,0.4)] hover:bg-white transition-all disabled:opacity-50">
-              {loading ? 'Procesando...' : metodoPago === 'mercadopago' ? 'Continuar al pago con tarjeta →' : 'Confirmar pedido →'}
-            </button>
-          )}
+          <button type="submit" disabled={loading || (fulfillmentMethod === 'delivery' && deliveryDates.length === 0)} className="w-full bg-neon text-[#020705] font-bold py-3.5 rounded-full text-sm shadow-[0_0_15px_rgba(0,255,179,0.4)] hover:bg-white transition-all disabled:opacity-50">
+            {loading ? 'Procesando...' : metodoPago === 'mercadopago' ? 'Pagar con Mercado Pago →' : 'Confirmar pedido →'}
+          </button>
         </form>
-
-        {metodoPago === 'mercadopago' && pedidoId && (
-          <section className="mt-4 bg-white/[0.03] border border-[rgba(0,255,179,0.15)] rounded-xl p-4">
-            <h2 className="text-sm font-bold text-white mb-1">💳 Pago con tarjeta</h2>
-            <p className="text-xs text-white/55 mb-3">Tus datos de tarjeta se procesan directamente dentro de Mercado Pago. La tienda no almacena la tarjeta.</p>
-            <div id="cardPaymentBrick_container" />
-          </section>
-        )}
       </main>
     </SiteShell>
   );
