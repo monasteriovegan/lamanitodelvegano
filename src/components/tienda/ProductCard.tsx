@@ -52,16 +52,16 @@ export function ProductCard({ producto, onOpenDetail }: { producto: Producto; on
   }
 
   return (
-    <div className="bg-white/[0.03] border border-[rgba(0,255,179,0.15)] rounded-[14px] overflow-hidden shadow-[0_8px_32px_rgba(0,0,0,0.4)] transition-all hover:-translate-y-[5px] hover:border-[rgba(0,255,179,0.4)]">
+    <div className="flex h-full min-w-0 flex-col overflow-hidden rounded-[14px] border border-[rgba(0,255,179,0.15)] bg-white/[0.03] shadow-[0_8px_32px_rgba(0,0,0,0.4)] transition-all hover:-translate-y-[5px] hover:border-[rgba(0,255,179,0.4)]">
       <Link
         href={`/productos/${producto.slug}`}
-        className="w-full aspect-square flex items-center justify-center text-[42px] relative overflow-hidden block"
+        className="relative block aspect-[3/4] w-full shrink-0 overflow-hidden bg-[#132d22] text-[42px]"
         style={{ background: producto.color_fondo || '#1B4332' }}
       >
         <SafeStorageImage
           src={producto.imagen_url}
           alt={producto.nombre}
-          className="absolute inset-0 w-full h-full object-contain"
+          className="absolute inset-0 h-full w-full object-contain object-center p-1"
           fallback={<span className="relative z-[1]">{producto.emoji || '🌱'}</span>}
         />
         {producto.etiqueta && (
@@ -73,7 +73,7 @@ export function ProductCard({ producto, onOpenDetail }: { producto: Producto; on
         )}
       </Link>
 
-      <div className="px-3 pb-3 pt-2.5">
+      <div className="flex flex-1 flex-col px-3 pb-3 pt-2.5">
         <Link href={`/productos/${producto.slug}`}>
           <h3 className="font-body font-bold text-[13px] mb-0.5 text-white hover:text-neon transition-colors">{producto.nombre}</h3>
         </Link>
@@ -83,7 +83,7 @@ export function ProductCard({ producto, onOpenDetail }: { producto: Producto; on
           </p>
         )}
 
-        <div className="flex items-center justify-between">
+        <div className="mt-auto flex items-center justify-between gap-2 pt-1">
           <div>
             <span className="font-body text-[14.5px] text-neon font-bold">
               {priceSummary.formattedDisplayPrice}

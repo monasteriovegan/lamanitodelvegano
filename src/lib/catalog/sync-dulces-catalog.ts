@@ -199,6 +199,29 @@ export async function syncDulcesCatalog(db: SupabaseClient, explicitBusinessUnit
       is_featured: false,
       is_new: true,
     },
+    {
+      business_unit_id: businessId,
+      nombre: 'Casita Navideña Vegana',
+      slug: 'casita-navidena-vegana',
+      categoria: 'Pastelería',
+      category_id: 'pasteleria',
+      descripcion: 'Casita navideña vegana artesanal, decorada a mano con detalles festivos. Ideal para regalar y compartir.',
+      precio: 27900,
+      precio_anterior: null,
+      emoji: '🏠',
+      color_fondo: '#3b2314',
+      imagen_url: 'https://lamanitodelvegano.cl/campaigns/navidad-2026/casita-navidad.png',
+      images: ['https://lamanitodelvegano.cl/campaigns/navidad-2026/casita-navidad.png'],
+      sku: 'LMV-CASITA-NAVIDAD',
+      weight_grams: null,
+      gluten_free: false,
+      nut_free: false,
+      activo: true,
+      maneja_stock: false,
+      destacado: true,
+      is_featured: true,
+      is_new: true,
+    },
   ];
 
   const productMap = new Map<string, string>();
@@ -237,6 +260,7 @@ export async function syncDulcesCatalog(db: SupabaseClient, explicitBusinessUnit
     { productSlug: 'pan-de-pascua-navideno', sku: 'LMV-PAN-ESP-500', name: 'Especial La Manito · 1/2 kilo', price: 7900, compare_at_price: null, weight_grams: 500, units_included: 1, selection_quantity: 0, sort_order: 30 },
     { productSlug: 'pan-de-pascua-navideno', sku: 'LMV-PAN-ESP-900', name: 'Especial La Manito · 900 g', price: 12900, compare_at_price: null, weight_grams: 900, units_included: 1, selection_quantity: 0, sort_order: 40 },
     { productSlug: 'pack-navideno', sku: 'LMV-PACK-NAVIDAD-01', name: 'Pack completo', price: 14900, compare_at_price: null, weight_grams: 1500, units_included: 1, selection_quantity: 0, sort_order: 10 },
+    { productSlug: 'casita-navidena-vegana', sku: 'LMV-CASITA-NAVIDAD-01', name: 'Casita completa', price: 27900, compare_at_price: null, weight_grams: null, units_included: 1, selection_quantity: 0, sort_order: 10 },
 
     { productSlug: 'protein-balls', sku: 'LMV-PBALL-09', name: '9 unidades', price: 10900, compare_at_price: null, weight_grams: null, units_included: 9, selection_quantity: 9, sort_order: 10 },
     { productSlug: 'protein-balls', sku: 'LMV-PBALL-15', name: '15 unidades', price: 15900, compare_at_price: null, weight_grams: null, units_included: 15, selection_quantity: 15, sort_order: 20 },

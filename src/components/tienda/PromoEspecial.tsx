@@ -1,9 +1,11 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, useMemo } from 'react';
 import type { Producto, AjustesData } from '@/types/domain';
 import { parseFormatos, parseVariedades } from '@/lib/pricing/formatos';
 import { useCart } from '@/lib/cart/CartContext';
+import { getNavidadProducts } from '@/lib/catalog/navidad';
 import { SafeStorageImage } from '@/components/media/SafeStorageImage';
 
 interface PromoEspecialProps {
@@ -26,7 +28,42 @@ export function PromoEspecial({ ajustes, productos }: PromoEspecialProps) {
   // Si no está activa o no hay imagen promocional, no renderizar nada.
   if (!activa || !imgUrl) return null;
 
-  return <PromoEspecialContenido producto={producto} imgUrl={imgUrl} itemsInCart={items} addItem={addItem} />;
+  const navidadProducts = getNavidadProducts(productos);
+
+  return (
+    <>
+      <NavidadCampaignCover imgUrl={imgUrl} productos={navidadProducts} />
+      {producto && <PromoEspecialContenido producto={producto} imgUrl={imgUrl} itemsInCart={items} addItem={addItem} />}
+    </>
+  );
+}
+
+function NavidadCampaignCover({ imgUrl, productos }: { imgUrl: string; productos: Producto[] }) {
+  return (
+    <section id="navidad" className="px-4 py-4">
+      <div className="mx-auto max-w-[1200px] overflow-hidden rounded-3xl border border-[#c99942]/40 bg-[linear-gradient(135deg,#142819,#07130e_65%,#3a1f12)] shadow-[0_18px_70px_rgba(0,0,0,0.45)]">
+        <div className="px-5 pb-3 pt-6 text-center sm:px-8">
+          <span className="hpill">🎄 Campaña Navidad 2026 · 100% vegana</span>
+          <h2 className="mt-3 font-display text-3xl font-extrabold text-[#f3d59b] sm:text-5xl">Regalos hechos a mano</h2>
+          <p className="mx-auto mt-2 max-w-2xl text-sm leading-6 text-white/75">Descubre todos los productos navideños disponibles en La Manito del Vegano.</p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 lg:grid-cols-5">
+          <Link href="#catalogo" className="group relative col-span-2 row-span-2 aspect-[3/4] overflow-hidden rounded-2xl border border-[#f3d59b]/35 bg-[#24170e] sm:col-span-2">
+            <SafeStorageImage src={imgUrl} alt="Campaña navideña de La Manito del Vegano" className="absolute inset-0 h-full w-full object-contain object-center p-1 transition duration-500 group-hover:scale-[1.02]" fallback={<div className="flex h-full items-center justify-center text-7xl">🎄</div>} />
+            <span className="absolute inset-x-3 bottom-3 rounded-xl bg-black/65 px-3 py-2 text-center text-xs font-bold text-white backdrop-blur-sm">Ver campaña completa ↓</span>
+          </Link>
+
+          {productos.map((producto) => (
+            <Link key={producto.id} href={`/productos/${producto.slug}`} className="group relative aspect-[3/4] min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#132d22]">
+              <SafeStorageImage src={producto.imagen_url} alt={producto.nombre} className="absolute inset-0 h-full w-full object-contain object-center p-1 transition duration-500 group-hover:scale-[1.02]" fallback={<div className="flex h-full items-center justify-center text-4xl">{producto.emoji || '🌱'}</div>} />
+              <span className="absolute inset-x-1.5 bottom-1.5 line-clamp-2 rounded-lg bg-black/70 px-2 py-1.5 text-center text-[10px] font-bold leading-tight text-white backdrop-blur-sm">{producto.nombre}</span>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
 }
 
 function PromoEspecialContenido({

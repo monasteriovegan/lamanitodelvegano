@@ -5,15 +5,18 @@ import type { Producto, Categoria } from '@/types/domain';
 import { ProductCard } from './ProductCard';
 import { ProductDetailModal } from './ProductDetailModal';
 import { filterProductsByCatalogCategory } from '@/lib/catalog/public-categories';
+import { sortProductsForNavidad } from '@/lib/catalog/navidad';
 
 export function CatalogoGrid({ productos, categorias }: { productos: Producto[]; categorias: Categoria[] }) {
   const [catActiva, setCatActiva] = useState<string>('todos');
   const [productoDetalle, setProductoDetalle] = useState<Producto | null>(null);
 
+  const productosOrdenados = useMemo(() => sortProductsForNavidad(productos), [productos]);
+
   const productosFiltrados = useMemo(() => {
-    if (catActiva === 'todos') return productos;
-    return filterProductsByCatalogCategory(productos, catActiva);
-  }, [productos, catActiva]);
+    if (catActiva === 'todos') return productosOrdenados;
+    return filterProductsByCatalogCategory(productosOrdenados, catActiva);
+  }, [productosOrdenados, catActiva]);
 
   return (
     <section id="catalogo" className="px-4 pb-8">
@@ -48,7 +51,7 @@ export function CatalogoGrid({ productos, categorias }: { productos: Producto[];
       {productosFiltrados.length === 0 ? (
         <p className="text-center text-muted text-sm py-10">No hay productos en esta categoría todavía 🌱</p>
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
           {productosFiltrados.map((producto) => (
             <ProductCard key={producto.id} producto={producto} onOpenDetail={() => setProductoDetalle(producto)} />
           ))}
