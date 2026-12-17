@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/supabase/require-role';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
+import { resolveMetaPixelId } from '@/lib/meta/effective-config';
 
 type GraphPage<T> = { data?: T[]; error?: { message?: string; code?: number } };
 type MetaRecord = Record<string, unknown> & { id: string; name?: string };
@@ -41,7 +42,7 @@ export async function GET() {
   });
 
   const configured = {
-    metaPixelId: process.env.META_PIXEL_ID || config.meta_pixel_id || null,
+    metaPixelId: resolveMetaPixelId(config.meta_pixel_id),
     ga4MeasurementId: config.ga4_measurement_id || null,
   };
 
