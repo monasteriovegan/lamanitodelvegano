@@ -24,9 +24,6 @@ type ProductionCheckoutRequest = CatalogCheckoutRequest & {
 
 const FIESTAS_PATRIAS_EMPANADA_ID = '170fb7d9-947a-406e-bcb1-338d1e98f6df';
 const FIESTAS_PATRIAS_EMPANADA_DATE = '2026-09-18';
-const FIESTAS_PATRIAS_CLOSED_PRODUCT_IDS = new Set([
-  '2c76d930-ad5a-4d25-92a5-13c665b1c56a',
-]);
 
 function parseAvailability(value: unknown): string[] {
   if (Array.isArray(value)) return value.map(String).filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(item));
@@ -44,10 +41,6 @@ async function validDeliveryDates(productIds: string[]) {
   const db = createSupabaseServiceClient();
   const uniqueIds = Array.from(new Set(productIds.filter(Boolean)));
   if (!uniqueIds.length) return [];
-
-  // Cierre temporal del producto agotado de Fiestas Patrias. Los productos
-  // canónicos reutilizados por campañas posteriores no deben quedar bloqueados.
-  if (uniqueIds.some((id) => FIESTAS_PATRIAS_CLOSED_PRODUCT_IDS.has(id))) return [];
 
   const { data, error } = await db
     .from('productos')
