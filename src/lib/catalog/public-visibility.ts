@@ -9,6 +9,7 @@ export const TEMPORARILY_HIDDEN_PUBLIC_PRODUCT_SLUGS = [
   'articulo-especial-500',
   'articulo-especial-500-2',
   'barra-terremoto',
+  'postres-en-frascos',
 ] as const;
 
 const hiddenSlugs = new Set<string>(TEMPORARILY_HIDDEN_PUBLIC_PRODUCT_SLUGS);
