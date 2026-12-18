@@ -7,9 +7,12 @@ import { hasValidCronAuthorization } from '../src/lib/security/cron-authorizatio
 const root = process.cwd();
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 
-test('Vercel has no schedules after the no-overlap cutover commit', () => {
+test('Vercel has one daily recovery schedule and no duplicate schedules', () => {
   const config = JSON.parse(read('vercel.json')) as { crons?: Array<{ path: string; schedule: string }> };
-  assert.deepEqual(config.crons || [], []);
+  assert.deepEqual(config.crons || [], [{
+    path: '/api/cron/carritos-abandonados',
+    schedule: '0 17 * * *',
+  }]);
 });
 
 test('all migrated endpoints retain GET fail-closed authorization and 60 second bounds', () => {
