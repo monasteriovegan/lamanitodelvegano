@@ -1,5 +1,6 @@
 import type { CatalogCampaign, CatalogProduct } from './types.ts';
 import { effectiveCatalogOptionGroups } from './selection.ts';
+import { activeDeliveryDates } from '@/lib/pricing/fechas';
 
 export function toPublicCatalogProduct(product: CatalogProduct) {
   const optionGroups = effectiveCatalogOptionGroups(product);
@@ -11,7 +12,7 @@ export function toPublicCatalogProduct(product: CatalogProduct) {
     imageUrl: product.imageUrl,
     emoji: product.emoji || null,
     color: product.color || null,
-    availabilityDates: [...(product.availabilityDates || [])],
+    availabilityDates: activeDeliveryDates(),
     variants: product.variants.filter((variant) => variant.active).map((variant) => ({
       id: variant.id,
       sku: variant.sku,

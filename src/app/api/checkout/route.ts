@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { calcularPedido, type CatalogCheckoutRequest } from '@/lib/pricing/calcular-pedido';
-import { genFechas } from '@/lib/pricing/fechas';
+import { activeDeliveryDates } from '@/lib/pricing/fechas';
 import { validarPin } from '@/lib/pricing/fidelidad';
 import { enviarEmail } from '@/lib/email/resend';
 import { plantillaConfirmacionPedido } from '@/lib/email/templates';
@@ -12,8 +12,6 @@ import { OrderRepository } from '@/lib/repositories/orders-repository';
 import { getSchemaCapabilities } from '@/lib/repositories/schema-capabilities';
 import { verifyCheckoutSchemaReady } from '@/lib/repositories/checkout-schema-readiness';
 import { getDeliveryDateBlock } from '@/lib/orders/delivery-date';
-import { CatalogRepository } from '@/lib/catalog/catalog-repository';
-import { CYBER_DELIVERY_DATE } from '@/lib/catalog/cyber-pricing';
 
 type ProductionCheckoutRequest = CatalogCheckoutRequest & {
   fulfillmentMethod?: 'delivery' | 'pickup';
@@ -22,21 +20,6 @@ type ProductionCheckoutRequest = CatalogCheckoutRequest & {
   resumePedidoId?: string | number | null;
 };
 
-const FIESTAS_PATRIAS_EMPANADA_ID = '170fb7d9-947a-406e-bcb1-338d1e98f6df';
-const FIESTAS_PATRIAS_EMPANADA_DATE = '2026-09-18';
-
-function parseAvailability(value: unknown): string[] {
-  if (Array.isArray(value)) return value.map(String).filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(item));
-  return String(value || '')
-    .split(',')
-    .map((item) => item.trim())
-    .filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(item));
-}
-
-function dateToYmd(date: Date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
 async function validDeliveryDates(productIds: string[]) {
   const db = createSupabaseServiceClient();
   const uniqueIds = Array.from(new Set(productIds.filter(Boolean)));
@@ -44,21 +27,13 @@ async function validDeliveryDates(productIds: string[]) {
 
   const { data, error } = await db
     .from('productos')
-    .select('id,disponibilidad')
+    .select('id')
     .in('id', uniqueIds)
     .eq('activo', true);
   if (error) throw error;
   if ((data || []).length !== uniqueIds.length) return [];
   const business = await new BusinessRepository(db).requireDefault();
-  const cyber = await new CatalogRepository(db).cyberPricing(business.id);
-
-  const candidateDates = genFechas((data || []).map((row: any) => ({
-    disponibilidad: cyber ? [CYBER_DELIVERY_DATE] : String(row.id) === FIESTAS_PATRIAS_EMPANADA_ID
-      ? [FIESTAS_PATRIAS_EMPANADA_DATE]
-      : parseAvailability(row.disponibilidad),
-  })))
-    .filter((item) => item.ok)
-    .map((item) => dateToYmd(item.fecha));
+  const candidateDates = activeDeliveryDates();
   if (!candidateDates.length) return [];
 
   const { data: blockedRows, error: blockedError } = await db
