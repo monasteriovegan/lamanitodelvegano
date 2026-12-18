@@ -150,14 +150,18 @@ export function trackContact(contactMethod: 'whatsapp' | 'instagram' | 'web', de
   persistFirstPartyEvent('Contact', parameters);
 }
 
-export function trackPurchase(orderId: string, event: CommerceEvent) {
+export function trackPurchase(orderId: string, event: CommerceEvent, paymentMethod?: string | null) {
   const eventId = `purchase_${orderId}`;
-  metaTrack('Purchase', { ...metaCommerceParameters(event), ...attributionParameters() }, eventId);
+  const paymentParameters = paymentMethod
+    ? { payment_method: String(paymentMethod).trim().toLowerCase() }
+    : {};
+  metaTrack('Purchase', { ...metaCommerceParameters(event), ...paymentParameters, ...attributionParameters() }, eventId);
   googleTrack('purchase', {
     transaction_id: orderId,
     currency: CURRENCY,
     value: event.value,
     items: googleItems(event.items),
+    ...paymentParameters,
     ...attributionParameters(),
   });
 }

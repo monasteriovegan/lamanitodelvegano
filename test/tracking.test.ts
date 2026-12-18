@@ -28,11 +28,18 @@ test('PageView inicial y SPA comparten un guard contra duplicados', () => {
 
 test('Purchase exige pago verificado por backend y conserva event id estable', () => {
   const page = read('src/app/pedido/[id]/page.tsx');
+  const component = read('src/app/pedido/[id]/PurchaseTracking.tsx');
   const client = read('src/lib/analytics/client.ts');
   assert.match(page, /pedido\.estado === 'Pagado' && pedido\.payment_status === 'paid'/);
+  assert.match(page, /source_channel/);
+  assert.match(page, /debeMedirCompra = esExito && esPedidoWeb/);
+  assert.match(component, /sourceChannel\?: string \| null/);
+  assert.match(component, /toLowerCase\(\) !== 'web'/);
+  assert.match(component, /paymentMethod\)/);
   assert.match(page, /PaymentReturnRefresh active={query\.status === 'success' && !esExito\}/);
   assert.match(page, /ClearCartOnPaid/);
   assert.match(client, /const eventId = `purchase_\$\{orderId\}`/);
+  assert.match(client, /payment_method/);
 });
 
 test('CAPI usa secreto server-side y deduplica Purchase con el Pixel', () => {
@@ -44,6 +51,7 @@ test('CAPI usa secreto server-side y deduplica Purchase con el Pixel', () => {
   assert.match(capi, /currency: String\(order\.currency \|\| 'CLP'\)/);
   assert.match(capi, /fbp: attribution\?\.fbp/);
   assert.match(capi, /fbc: attribution\?\.fbc/);
+  assert.match(capi, /payment_method: String\(order\.metodopago/);
   assert.match(capi, /existingDelivery\?\.status === 'sent'/);
   assert.doesNotMatch(capi, /wa_access_token/);
 });

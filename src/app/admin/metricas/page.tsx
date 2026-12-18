@@ -190,6 +190,40 @@ export default async function MetricasPage() {
   const webPurchaseValue = serverEvents
     .filter((event: any) => event.event_name === 'Purchase')
     .reduce((sum: number, event: any) => sum + Number(event.value || 0), 0);
+
+  // Reconciliación comercial: solo pedidos realmente pagados entran en ingresos.
+  // Las conversiones server se cuentan únicamente cuando apuntan a uno de esos
+  // pedidos y conservan el canal web validado por el filtro anterior.
+  type SalesSummary = {
+    channel: string;
+    paymentMethod: string;
+    orders: number;
+    revenue: number;
+    conversions: number;
+  };
+  const salesSummaryMap = new Map<string, SalesSummary>();
+  const paidOrderById = new Map<number, any>();
+  paidOrders.forEach((order: any) => {
+    const channel = String(order.source || 'desconocido').trim().toLowerCase() || 'desconocido';
+    const paymentMethod = String(order.payment_method || order.metodoPago || 'desconocido').trim().toLowerCase() || 'desconocido';
+    const key = `${channel}|${paymentMethod}`;
+    const current = salesSummaryMap.get(key) || { channel, paymentMethod, orders: 0, revenue: 0, conversions: 0 };
+    current.orders += 1;
+    current.revenue += Number(order.total || 0);
+    salesSummaryMap.set(key, current);
+    paidOrderById.set(Number(order.id), order);
+  });
+  serverEvents
+    .filter((event: any) => event.event_name === 'Purchase')
+    .forEach((event: any) => {
+      const order = paidOrderById.get(Number(event.order_id));
+      if (!order) return;
+      const channel = String(order.source || 'desconocido').trim().toLowerCase() || 'desconocido';
+      const paymentMethod = String(order.payment_method || order.metodoPago || 'desconocido').trim().toLowerCase() || 'desconocido';
+      const row = salesSummaryMap.get(`${channel}|${paymentMethod}`);
+      if (row) row.conversions += 1;
+    });
+  const salesSummary = Array.from(salesSummaryMap.values()).sort((a, b) => b.revenue - a.revenue);
   const checkoutToPurchaseRate = eventTotals.InitiateCheckout
     ? ((eventTotals.Purchase / eventTotals.InitiateCheckout) * 100).toFixed(1)
     : '0.0';
@@ -213,6 +247,41 @@ export default async function MetricasPage() {
             <div className={`font-display font-bold text-2xl ${k.color}`}>{k.value}</div>
           </div>
         ))}
+      </div>
+
+      <div className="bg-[#050e0a] border border-white/10 rounded-2xl p-5 overflow-hidden">
+        <div className="flex items-start justify-between gap-4 mb-4">
+          <div>
+            <h3 className="font-display font-bold text-base text-white">Ventas por canal y método de pago</h3>
+            <p className="text-xs text-muted mt-1">Ingresos confirmados y Purchases server atribuidos al pedido.</p>
+          </div>
+          <span className="text-[10px] uppercase tracking-wider text-neon font-bold">Solo pagos confirmados</span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-white/10 bg-white/[0.02] text-muted uppercase font-bold text-[9px] tracking-wider">
+                <th className="px-3 py-2.5">Canal</th>
+                <th className="px-3 py-2.5">Método</th>
+                <th className="px-3 py-2.5 text-center">Pedidos pagados</th>
+                <th className="px-3 py-2.5 text-right">Ingresos</th>
+                <th className="px-3 py-2.5 text-center">Conversiones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {salesSummary.map(row => (
+                <tr key={`${row.channel}-${row.paymentMethod}`} className="border-b border-white/5">
+                  <td className="px-3 py-3 text-white font-semibold">{row.channel}</td>
+                  <td className="px-3 py-3 text-white/80">{row.paymentMethod}</td>
+                  <td className="px-3 py-3 text-center text-neon font-bold">{row.orders}</td>
+                  <td className="px-3 py-3 text-right text-white font-mono font-bold">{fmt(row.revenue)}</td>
+                  <td className="px-3 py-3 text-center text-white/80">{row.conversions}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!salesSummary.length && <p className="text-sm text-muted py-4 text-center">Sin ventas confirmadas.</p>}
+        </div>
       </div>
 
       {/* Monthly Sales Graph */}

@@ -21,13 +21,15 @@ export default async function PedidoConfirmacionPage({
   const supabase = createSupabaseServiceClient();
   const { data: pedido, error } = await supabase
     .from('pedidos')
-    .select('id,total,estado,payment_status,nombre_cliente,items,tracking_number')
+    .select('id,total,estado,payment_status,nombre_cliente,items,tracking_number,source_channel,metodopago')
     .eq('id', numericId)
     .maybeSingle();
 
   if (error || !pedido) notFound();
 
   const esExito = pedido.estado === 'Pagado' && pedido.payment_status === 'paid';
+  const esPedidoWeb = String(pedido.source_channel || '').trim().toLowerCase() === 'web';
+  const debeMedirCompra = esExito && esPedidoWeb;
   const orderId = String(pedido.id);
   const trackingId = String(pedido.tracking_number || '').trim();
 
@@ -74,7 +76,15 @@ export default async function PedidoConfirmacionPage({
   return (
     <SiteShell>
       {esExito && <ClearCartOnPaid pedidoId={orderId} />}
-      {esExito && <PurchaseTracking pedidoId={orderId} total={Number(pedido.total || 0)} items={trackingItems} />}
+      {debeMedirCompra && (
+        <PurchaseTracking
+          pedidoId={orderId}
+          total={Number(pedido.total || 0)}
+          items={trackingItems}
+          sourceChannel={pedido.source_channel}
+          paymentMethod={pedido.metodopago}
+        />
+      )}
       {!esExito && <PaymentReturnStage pedidoId={orderId} status={query.status} />}
       <PaymentReturnRefresh active={query.status === 'success' && !esExito} />
       <main className="pt-[100px] px-4 pb-16 max-w-[480px] mx-auto text-center">

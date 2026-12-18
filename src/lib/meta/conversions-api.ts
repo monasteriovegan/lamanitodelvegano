@@ -59,7 +59,7 @@ export async function sendPaidPurchaseToMeta(db: SupabaseClient, orderId: string
   const [{ data: config }, { data: order }] = await Promise.all([
     db.from('integraciones_secretas').select('meta_pixel_id').eq('id', 'global').maybeSingle(),
     db.from('pedidos')
-      .select('id,business_unit_id,customer_id,total,currency,items,customer_email,telefono,payment_status,source_channel')
+      .select('id,business_unit_id,customer_id,total,currency,items,customer_email,telefono,payment_status,source_channel,metodopago')
       .eq('id', orderId)
       .eq('payment_status', 'paid')
       .maybeSingle(),
@@ -195,6 +195,7 @@ export async function sendPaidPurchaseToMeta(db: SupabaseClient, orderId: string
             currency: String(order.currency || 'CLP').toUpperCase(),
             value: Number(order.total || 0),
             order_id: String(order.id),
+            payment_method: String(order.metodopago || '').trim().toLowerCase() || undefined,
             content_type: 'product',
             ...(contents.length > 0
               ? { content_ids: contents.map((item) => item.id), contents }

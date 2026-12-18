@@ -43,6 +43,9 @@ test('Wonka metrics uses canonical browser events plus server-authoritative web 
 
   assert.match(page, /webOrderIds/);
   assert.match(page, /order_id/);
+  assert.match(page, /Ventas por canal y método de pago/);
+  assert.match(page, /payment_method/);
+  assert.match(page, /salesSummary/);
   assert.doesNotMatch(page, /click_pedir_whatsapp|abrir_catalogo|consultar_producto_whatsapp/);
   assert.doesNotMatch(page, /Asegúrate de configurar las variables de Meta Pixel y GA4 en producción/);
 });

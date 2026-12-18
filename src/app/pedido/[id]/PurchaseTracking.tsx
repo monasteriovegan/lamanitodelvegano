@@ -15,10 +15,26 @@ type PurchaseItem = {
   qty?: number;
 };
 
-export function PurchaseTracking({ pedidoId, total, items }: { pedidoId: string; total: number; items: PurchaseItem[] }) {
+export function PurchaseTracking({
+  pedidoId,
+  total,
+  items,
+  sourceChannel,
+  paymentMethod,
+}: {
+  pedidoId: string;
+  total: number;
+  items: PurchaseItem[];
+  sourceChannel?: string | null;
+  paymentMethod?: string | null;
+}) {
   useEffect(() => {
     const clave = `purchase-trackeado-${pedidoId}`;
-    if (typeof window === 'undefined' || sessionStorage.getItem(clave)) return;
+    if (
+      typeof window === 'undefined' ||
+      String(sourceChannel || '').trim().toLowerCase() !== 'web' ||
+      sessionStorage.getItem(clave)
+    ) return;
 
     trackPurchase(pedidoId, {
       value: total,
@@ -28,10 +44,10 @@ export function PurchaseTracking({ pedidoId, total, items }: { pedidoId: string;
         price: item.precio,
         quantity: item.qty,
       })),
-    });
+    }, paymentMethod);
 
     sessionStorage.setItem(clave, '1');
-  }, [items, pedidoId, total]);
+  }, [items, paymentMethod, pedidoId, sourceChannel, total]);
 
   return null;
 }
