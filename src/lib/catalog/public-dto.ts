@@ -1,6 +1,6 @@
 import type { CatalogCampaign, CatalogProduct } from './types.ts';
 import { effectiveCatalogOptionGroups } from './selection.ts';
-import { activeDeliveryDates } from '@/lib/pricing/fechas';
+import { activeDeliveryDates } from '../pricing/fechas.ts';
 
 export function toPublicCatalogProduct(product: CatalogProduct) {
   const optionGroups = effectiveCatalogOptionGroups(product);

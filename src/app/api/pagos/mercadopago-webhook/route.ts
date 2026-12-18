@@ -12,6 +12,24 @@ import {
   validateMercadoPagoWebhookSignature,
 } from '@/lib/payments/mercadopago';
 import { sendPaidPurchaseToMeta } from '@/lib/meta/conversions-api';
+import { recordCheckoutStage } from '@/lib/checkout/tracing';
+
+async function markCartRecoveredForPaidOrder(db: ReturnType<typeof createSupabaseServiceClient>, orderId: number) {
+  const timestamp = new Date().toISOString();
+  const first = await db.from('carritos_abandonados').update({
+    recuperado: true,
+    recovered_at: timestamp,
+    recovery_claim_token: null,
+    recovery_claimed_at: null,
+    last_contact_error: null,
+  }).eq('order_id', orderId).eq('recuperado', false);
+  if (first.error && /recovered_at|recovery_claim_token|last_contact_error/i.test(first.error.message)) {
+    const fallback = await db.from('carritos_abandonados').update({ recuperado: true }).eq('order_id', orderId).eq('recuperado', false);
+    if (fallback.error) throw fallback.error;
+  } else if (first.error) {
+    throw first.error;
+  }
+}
 
 function eventDataId(req: NextRequest, body: any) {
   return String(
@@ -121,6 +139,15 @@ export async function POST(req: NextRequest) {
           });
         }
       }
+      await markCartRecoveredForPaidOrder(db, pedidoId);
+      await recordCheckoutStage(db, {
+        businessUnitId: pedido.business_unit_id,
+        stage: 'payment_confirmed',
+        eventId: `payment_confirmed:${pedidoId}:${paymentId}`,
+        orderId: pedidoId,
+        outcome: 'ok',
+        metadata: { reconciliation_required: true, provider_status: payment?.status || null },
+      });
       return NextResponse.json({ ok: true, reconciliation_required: true, reason: eligibility.reason });
     }
 
@@ -189,6 +216,22 @@ export async function POST(req: NextRequest) {
         }
       }
     }
+
+    const stage = effectiveStatus === 'paid'
+      ? 'payment_confirmed'
+      : effectiveStatus === 'pending'
+        ? 'payment_pending'
+        : 'payment_rejected';
+    await recordCheckoutStage(db, {
+      businessUnitId: pedido.business_unit_id,
+      stage,
+      eventId: `payment:${stage}:${pedidoId}:${paymentId}`,
+      orderId: pedidoId,
+      outcome: effectiveStatus === 'paid' ? 'ok' : effectiveStatus === 'pending' ? 'pending' : 'rejected',
+      metadata: { provider_status: payment?.status || null, payment_id: paymentId },
+    });
+
+    if (effectiveStatus === 'paid') await markCartRecoveredForPaidOrder(db, pedidoId);
 
     // Se conserva el Purchase CAPI existente. Su propia idempotencia usa purchase_<orderId>.
     if (effectiveStatus === 'paid') {

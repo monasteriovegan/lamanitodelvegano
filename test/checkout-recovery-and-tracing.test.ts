@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+function read(path: string) {
+  return readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+}
+
+test('checkout associates one cart to one order without recovering it before payment', () => {
+  const route = read('src/app/api/checkout/route.ts');
+  assert.match(route, /associateCartWithOrder/);
+  assert.match(route, /cartId: body\.carritoId/);
+  assert.match(route, /order_id: input\.orderId/);
+  assert.doesNotMatch(route, /update\(\{ recuperado: true \}\)/);
+});
+
+test('Mercado Pago keeps the cart on failure and recovers it only after paid webhook', () => {
+  const checkout = read('src/app/checkout/page.tsx');
+  const webhook = read('src/app/api/pagos/mercadopago-webhook/route.ts');
+  assert.doesNotMatch(checkout, /clearCart\(\);\s*window\.location\.href = pagoData\.init_point/);
+  assert.match(checkout, /carritoId: savedCartId\.current/);
+  assert.match(webhook, /markCartRecoveredForPaidOrder/);
+  assert.match(webhook, /effectiveStatus === 'paid'/);
+});
+
+test('abandoned-cart automation claims rows before sending and releases the claim', () => {
+  const cron = read('src/app/api/cron/carritos-abandonados/route.ts');
+  assert.match(cron, /claimCart/);
+  assert.match(cron, /recovery_claim_token/);
+  assert.match(cron, /\.eq\('recovery_claim_token', claimToken\)/);
+  assert.match(cron, /recovery_attempts/);
+});
+
+test('checkout availability exposes a visible retry path', () => {
+  const checkout = read('src/app/checkout/page.tsx');
+  assert.match(checkout, /setDatesError/);
+  assert.match(checkout, /Reintentar/);
+  assert.match(checkout, /availability_failed/);
+});
+
+test('checkout trace has a service-side deduplication key and additive migration', () => {
+  const tracing = read('src/lib/checkout/tracing.ts');
+  const migration = read('supabase/migrations/20261215010000_checkout_recovery_and_trace.sql');
+  assert.match(tracing, /onConflict: 'business_unit_id,event_id'/);
+  assert.match(migration, /create table if not exists public\.checkout_stage_events/);
+  assert.match(migration, /carritos_abandonados.*order_id|alter table public\.carritos_abandonados/si);
+});

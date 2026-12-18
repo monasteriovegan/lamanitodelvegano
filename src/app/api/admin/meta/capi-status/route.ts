@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/supabase/require-role';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
+import { resolveMetaPixelId } from '@/lib/meta/effective-config';
 
 export async function GET() {
   await requireRole(['admin']);
@@ -12,7 +13,7 @@ export async function GET() {
     .select('meta_pixel_id')
     .eq('id', 'global')
     .maybeSingle();
-  const datasetId = String(process.env.META_PIXEL_ID || config?.meta_pixel_id || '').trim();
+  const datasetId = resolveMetaPixelId(config?.meta_pixel_id);
 
   if (!token || !datasetId) {
     return NextResponse.json({
@@ -25,24 +26,31 @@ export async function GET() {
 
   const version = process.env.META_GRAPH_VERSION || 'v26.0';
   try {
-    // Un lote vacío no crea eventos. El código de error permite distinguir una
-    // validación de payload (token aceptado) de un rechazo de autenticación.
-    const response = await fetch(`https://graph.facebook.com/${version}/${datasetId}/events`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: [] }),
+    // Identity check only: this never creates a Meta event or purchase.
+    const response = await fetch(`https://graph.facebook.com/${version}/${datasetId}?fields=id,name`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
       cache: 'no-store',
     });
-    const body = await response.json().catch(() => ({})) as { error?: { code?: number; type?: string } };
+    const body = await response.json().catch(() => ({})) as {
+      id?: string;
+      name?: string;
+      error?: { code?: number; error_subcode?: number; type?: string; message?: string; fbtrace_id?: string };
+    };
     const authRejected = response.status === 401 || response.status === 403 || body.error?.code === 190;
 
     return NextResponse.json({
       configured: true,
       datasetId,
-      authorized: !authRejected,
+      authorized: response.ok && body.id === datasetId && !authRejected,
       metaStatus: response.status,
+      returnedDatasetId: body.id || null,
+      returnedDatasetName: body.name || null,
       metaErrorCode: body.error?.code || null,
+      metaErrorSubcode: body.error?.error_subcode || null,
       metaErrorType: body.error?.type || null,
+      metaErrorMessage: body.error?.message || null,
+      fbtraceId: body.error?.fbtrace_id || null,
       eventSent: false,
     }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch {

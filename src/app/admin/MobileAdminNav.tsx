@@ -24,6 +24,7 @@ const more = [
   { href: '/admin/entregas', icon: '🗓️', label: 'Entregas & Días' },
   { href: '/admin/zonas', icon: '🚚', label: 'Envíos' },
   { href: '/admin/metricas', icon: '📊', label: 'Ventas & Métricas' },
+  { href: '/admin/recuperacion', icon: '🛒', label: 'Recuperación Checkout' },
   { href: '/admin/cupones', icon: '🎟️', label: 'Cupones' },
   { href: '/admin/recetas', icon: '🍳', label: 'Recetas & Costos' },
   { href: '/admin/ingredientes', icon: '🥕', label: 'Ingredientes' },

@@ -14,9 +14,11 @@ const PENDING_CHECKOUT_KEY = 'lmv_pending_checkout';
 
 function CheckoutContent() {
   const router = useRouter();
-  const { items, subtotal, clearCart } = useCart();
+  const { items, subtotal } = useCart();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const [checkoutSessionId] = useState(() => crypto.randomUUID());
   const checkoutTracked = useRef(false);
+  const savedCartId = useRef<string | null>(null);
 
   const [zonas, setZonas] = useState<Zona[]>([]);
   const [fulfillmentMethod, setFulfillmentMethod] = useState<'delivery' | 'pickup'>('delivery');
@@ -24,6 +26,10 @@ function CheckoutContent() {
   const [comuna, setComuna] = useState('');
   const [fechaEntrega, setFechaEntrega] = useState('');
   const [deliveryDates, setDeliveryDates] = useState<string[]>([]);
+  const [datesLoading, setDatesLoading] = useState(false);
+  const [datesError, setDatesError] = useState<string | null>(null);
+  const [datesRetry, setDatesRetry] = useState(0);
+  const [zonesError, setZonesError] = useState<string | null>(null);
   const [cuponCode, setCuponCode] = useState('');
   const [nombre, setNombre] = useState('');
   const [direccion, setDireccion] = useState('');
@@ -68,30 +74,61 @@ function CheckoutContent() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  function recordStage(stage: string, outcome = 'ok', metadata: Record<string, unknown> = {}) {
+    void fetch('/api/checkout/stage', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ stage, outcome, sessionId: checkoutSessionId, eventId: `${stage}:${checkoutSessionId}:${Date.now()}`, metadata }),
+      keepalive: true,
+    }).catch(() => undefined);
+  }
+
+  useEffect(() => {
+    recordStage('checkout_viewed');
+  }, []);
+
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
     supabase
       .from('zonas')
       .select('id, nombre, comunas, precio')
-      .then(({ data }) => setZonas((data as Zona[]) || []));
+      .then(({ data, error: zonesQueryError }) => {
+        if (zonesQueryError) {
+          setZonesError('No pudimos cargar las zonas de despacho. Recarga o intenta nuevamente.');
+          return;
+        }
+        const unique = new Map<string, Zona>();
+        for (const zone of (data as Zona[]) || []) unique.set(String(zone.id), zone);
+        setZonas(Array.from(unique.values()));
+      });
   }, []);
 
   useEffect(() => {
     if (!items.length) return;
     const controller = new AbortController();
     const productIds = Array.from(new Set(items.map((item) => item.productoId))).join(',');
+    setDatesLoading(true);
+    setDatesError(null);
     fetch(`/api/checkout?productIds=${encodeURIComponent(productIds)}`, { signal: controller.signal, cache: 'no-store' })
       .then((response) => response.ok ? response.json() : Promise.reject(new Error('delivery_dates_failed')))
       .then((data) => {
         const dates = Array.isArray(data?.deliveryDates) ? data.deliveryDates.map(String) : [];
         setDeliveryDates(dates);
         setFechaEntrega((current) => dates.includes(current) ? current : '');
+        setDatesLoading(false);
+        if (dates.length === 0) setDatesError('No hay fechas disponibles para este pedido. Revisa nuevamente antes de pagar.');
+        recordStage('availability_loaded', 'ok', { dates_count: dates.length });
       })
       .catch((fetchError) => {
-        if (fetchError?.name !== 'AbortError') setDeliveryDates([]);
+        if (fetchError?.name !== 'AbortError') {
+          setDeliveryDates([]);
+          setDatesLoading(false);
+          setDatesError('No pudimos cargar las fechas de entrega. Puedes reintentarlo ahora.');
+          recordStage('availability_failed', 'failed');
+        }
       });
     return () => controller.abort();
-  }, [items]);
+  }, [items, datesRetry]);
 
   useEffect(() => {
     if (items.length === 0 || (!email && !telefono)) return;
@@ -107,7 +144,12 @@ function CheckoutContent() {
           subtotal,
           attribution,
         }),
-      }).catch(() => {});
+      }).then(async (response) => {
+        if (!response.ok) throw new Error('cart_save_failed');
+        const data = await response.json();
+        savedCartId.current = data?.carritoId ? String(data.carritoId) : savedCartId.current;
+        recordStage('cart_saved', 'ok', { has_cart_id: Boolean(savedCartId.current) });
+      }).catch(() => recordStage('cart_saved', 'failed'));
     }, 2000);
     return () => clearTimeout(timeoutId);
   }, [items, subtotal, nombre, email, telefono, attribution]);
@@ -163,6 +205,8 @@ function CheckoutContent() {
         body: JSON.stringify({
           idempotencyKey,
           resumePedidoId,
+          carritoId: savedCartId.current,
+          checkoutSessionId,
           cliente: { nombre, direccion, comuna, telefono, email },
           fulfillmentMethod,
           items: items.map((i) => ({
@@ -192,6 +236,7 @@ function CheckoutContent() {
       }
 
       const pedidoId = String(checkoutData.pedidoId);
+      if (checkoutData.carritoId) savedCartId.current = String(checkoutData.carritoId);
       sessionStorage.setItem(PENDING_CHECKOUT_KEY, JSON.stringify({ pedidoId, fingerprint: resumeFingerprint }));
 
       if (metodoPago === 'whatsapp') {
@@ -199,7 +244,6 @@ function CheckoutContent() {
           items: items.map((item) => ({ id: item.productoId, name: item.nombre, price: item.precio, quantity: item.qty })),
           value: checkoutData.total,
         });
-        clearCart();
         const mensaje = encodeURIComponent(
           `Hola! Quiero confirmar mi pedido #${pedidoId.slice(0, 8).toUpperCase()} por $${Number(checkoutData.total).toLocaleString('es-CL')}`,
         );
@@ -220,7 +264,6 @@ function CheckoutContent() {
         return;
       }
 
-      clearCart();
       window.location.href = pagoData.init_point;
     } catch {
       setError('Error de conexión. Intenta de nuevo.');
@@ -268,10 +311,10 @@ function CheckoutContent() {
             </div>
             <h2 className="text-sm font-bold text-white mb-3">Tus datos</h2>
             <div className="flex flex-col gap-2.5">
-              <input required placeholder="Nombre completo" value={nombre} onChange={(e) => setNombre(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
-              {fulfillmentMethod === 'delivery' && <input required placeholder="Dirección de despacho" value={direccion} onChange={(e) => setDireccion(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />}
-              <input required placeholder="Teléfono (con código país)" value={telefono} onChange={(e) => setTelefono(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
-              <input type="email" placeholder="Email (opcional, para puntos de fidelidad)" value={email} onChange={(e) => setEmail(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
+              <input required autoComplete="name" placeholder="Nombre completo" value={nombre} onChange={(e) => setNombre(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
+              {fulfillmentMethod === 'delivery' && <input required autoComplete="street-address" placeholder="Dirección de despacho" value={direccion} onChange={(e) => setDireccion(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />}
+              <input required autoComplete="tel" inputMode="tel" placeholder="Teléfono (con código país)" value={telefono} onChange={(e) => setTelefono(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
+              <input type="email" autoComplete="email" placeholder="Email para confirmación y recuperación (opcional)" value={email} onChange={(e) => setEmail(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
             </div>
           </div>
 
@@ -279,18 +322,20 @@ function CheckoutContent() {
             <div className="bg-white/[0.03] border border-[rgba(0,255,179,0.1)] rounded-xl p-4">
               <h2 className="text-sm font-bold text-white mb-3">Despacho</h2>
               <div className="flex flex-col gap-2.5">
-              <select required value={zonaId} onChange={(e) => { setZonaId(e.target.value); setComuna(''); }} className="w-full bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white">
+              {zonesError && <p className="text-xs text-rojo rounded-lg border border-rojo/30 bg-rojo/10 p-2">{zonesError}</p>}
+              <select required value={zonaId} onChange={(e) => { setZonaId(e.target.value); setComuna(''); }} className="w-full bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" aria-label="Zona de despacho">
                 <option value="" className="bg-[#0d1e16]">— Selecciona tu zona —</option>
                 {zonas.map((z) => <option key={z.id} value={z.id} className="bg-[#0d1e16]">{z.nombre} — ${z.precio.toLocaleString('es-CL')}</option>)}
               </select>
-              <select required disabled={!zonaId} value={comuna} onChange={(e) => setComuna(e.target.value)} className="w-full bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white disabled:opacity-50">
+              <select required disabled={!zonaId} value={comuna} onChange={(e) => setComuna(e.target.value)} className="w-full bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white disabled:opacity-50" aria-label="Comuna de despacho">
                 <option value="" className="bg-[#0d1e16]">— Selecciona tu comuna —</option>
                 {comunasDisponibles.map((value) => <option key={value} value={value} className="bg-[#0d1e16]">{value}</option>)}
               </select>
-              <select required value={fechaEntrega} onChange={(e) => setFechaEntrega(e.target.value)} className="w-full bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white">
+              <select required value={fechaEntrega} onChange={(e) => setFechaEntrega(e.target.value)} className="w-full bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" aria-label="Fecha de entrega" disabled={datesLoading || deliveryDates.length === 0}>
                 <option value="" className="bg-[#0d1e16]">— Selecciona fecha de entrega —</option>
                 {deliveryDates.map((date) => <option key={date} value={date} className="bg-[#0d1e16]">{formatDeliveryDateLabel(date)}</option>)}
               </select>
+              {datesError && <div className="flex items-center justify-between gap-3 rounded-lg border border-rojo/30 bg-rojo/10 p-2 text-xs text-rojo"><span>{datesError}</span><button type="button" onClick={() => setDatesRetry((value) => value + 1)} className="shrink-0 rounded-full border border-rojo/40 px-3 py-1 font-bold">Reintentar</button></div>}
               </div>
               <div className={`mt-3 rounded-lg border px-3 py-2 text-xs ${subtotal >= FREE_SHIPPING_MINIMUM ? 'border-neon/30 bg-neon/10 text-neon' : 'border-white/10 bg-white/[0.03] text-white/60'}`}>
                 {subtotal >= FREE_SHIPPING_MINIMUM ? '✓ Tu pedido ya tiene despacho Gratis.' : `🚚 Despacho gratis desde $50.000 en productos. Te faltan $${Math.max(0, FREE_SHIPPING_MINIMUM - subtotal).toLocaleString('es-CL')}.`}
@@ -338,7 +383,7 @@ function CheckoutContent() {
           </div>
           <p className="text-[10px] text-muted -mt-2">*El total final (con cupón aplicado) se confirma de forma segura en el servidor antes de procesar el pago.</p>
 
-          <button type="submit" disabled={loading || (fulfillmentMethod === 'delivery' && deliveryDates.length === 0)} className="w-full bg-neon text-[#020705] font-bold py-3.5 rounded-full text-sm shadow-[0_0_15px_rgba(0,255,179,0.4)] hover:bg-white transition-all disabled:opacity-50">
+          <button type="submit" disabled={loading || (fulfillmentMethod === 'delivery' && (datesLoading || deliveryDates.length === 0))} className="w-full bg-neon text-[#020705] font-bold py-3.5 rounded-full text-sm shadow-[0_0_15px_rgba(0,255,179,0.4)] hover:bg-white transition-all disabled:opacity-50">
             {loading ? 'Procesando...' : metodoPago === 'mercadopago' ? 'Pagar con Mercado Pago →' : 'Confirmar pedido →'}
           </button>
         </form>

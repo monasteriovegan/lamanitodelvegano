@@ -12,12 +12,15 @@ import { OrderRepository } from '@/lib/repositories/orders-repository';
 import { getSchemaCapabilities } from '@/lib/repositories/schema-capabilities';
 import { verifyCheckoutSchemaReady } from '@/lib/repositories/checkout-schema-readiness';
 import { getDeliveryDateBlock } from '@/lib/orders/delivery-date';
+import { recordCheckoutStage } from '@/lib/checkout/tracing';
 
 type ProductionCheckoutRequest = CatalogCheckoutRequest & {
   fulfillmentMethod?: 'delivery' | 'pickup';
   cliente: CatalogCheckoutRequest['cliente'] & { comuna?: string };
   fechaEntrega?: string | null;
   resumePedidoId?: string | number | null;
+  carritoId?: string | null;
+  checkoutSessionId?: string | null;
 };
 
 async function validDeliveryDates(productIds: string[]) {
@@ -108,6 +111,71 @@ async function resumeCheckoutOrder(
   return updated ? { id: String(updated.id) } : null;
 }
 
+async function associateCartWithOrder(
+  db: ReturnType<typeof createSupabaseServiceClient>,
+  input: {
+    cartId?: string | null;
+    orderId: number;
+    email?: string | null;
+    phone?: string | null;
+  },
+) {
+  const normalizedEmail = String(input.email || '').trim().toLowerCase();
+  const normalizedPhone = String(input.phone || '').trim();
+  let cart: { id: string; order_id?: number | null } | null = null;
+
+  if (input.cartId && /^[0-9a-f-]{36}$/i.test(input.cartId)) {
+    const { data, error } = await db
+      .from('carritos_abandonados')
+      .select('id,order_id,email,telefono')
+      .eq('id', input.cartId)
+      .eq('recuperado', false)
+      .maybeSingle();
+    if (error) throw error;
+    const sameContact = data && ((!normalizedEmail || String(data.email || '').toLowerCase() === normalizedEmail)
+      || (!normalizedPhone || String(data.telefono || '') === normalizedPhone));
+    if (sameContact && !data.order_id) cart = data;
+    if (data?.order_id === input.orderId) cart = data;
+  }
+
+  if (!cart && normalizedEmail) {
+    const { data, error } = await db
+      .from('carritos_abandonados')
+      .select('id,order_id')
+      .eq('email', normalizedEmail)
+      .eq('recuperado', false)
+      .is('order_id', null)
+      .order('last_activity_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw error;
+    cart = data;
+  }
+  if (!cart && normalizedPhone) {
+    const { data, error } = await db
+      .from('carritos_abandonados')
+      .select('id,order_id')
+      .eq('telefono', normalizedPhone)
+      .eq('recuperado', false)
+      .is('order_id', null)
+      .order('last_activity_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw error;
+    cart = data;
+  }
+
+  if (!cart) return null;
+  const { error } = await db
+    .from('carritos_abandonados')
+    .update({ order_id: input.orderId, last_activity_at: new Date().toISOString() })
+    .eq('id', cart.id)
+    .eq('recuperado', false)
+    .is('order_id', null);
+  if (error) throw error;
+  return cart.id;
+}
+
 export async function GET(req: NextRequest) {
   const ids = String(req.nextUrl.searchParams.get('productIds') || '')
     .split(',')
@@ -180,6 +248,14 @@ export async function POST(req: NextRequest) {
 
   const capabilities = getSchemaCapabilities();
   const business = await new BusinessRepository(supabase).requireDefault();
+  const checkoutSessionId = String(body.checkoutSessionId || idempotencyKey).slice(0, 120);
+  await recordCheckoutStage(supabase, {
+    businessUnitId: business.id,
+    stage: 'checkout_submitted',
+    eventId: `checkout_submitted:${idempotencyKey}`,
+    sessionId: checkoutSessionId,
+    metadata: { fulfillment_method: fulfillmentMethod, payment_method: paymentMethod },
+  });
 
   if (needsDeliveryDetails) {
     const deliveryBlock = await getDeliveryDateBlock(supabase, business.id, fechaEntrega);
@@ -321,6 +397,23 @@ export async function POST(req: NextRequest) {
     .eq('id', Number(pedido.id));
   if (deliveryDetailsError) throw deliveryDetailsError;
 
+  const carritoId = await associateCartWithOrder(supabase, {
+    cartId: body.carritoId,
+    orderId: Number(pedido.id),
+    email: body.cliente.email,
+    phone: body.cliente.telefono,
+  });
+  await recordCheckoutStage(supabase, {
+    businessUnitId: business.id,
+    stage: resumed ? 'order_resumed' : 'order_created',
+    eventId: `${resumed ? 'order_resumed' : 'order_created'}:${pedido.id}:${idempotencyKey}`,
+    sessionId: checkoutSessionId,
+    cartId: carritoId,
+    orderId: Number(pedido.id),
+    customerId: customer.id,
+    metadata: { payment_method: paymentMethod, total: totalConFidelidad },
+  });
+
   if (!resumed && body.cliente.email) {
     const { data: orderTracking } = await supabase
       .from('pedidos')
@@ -343,14 +436,5 @@ export async function POST(req: NextRequest) {
     if (!emailResult.ok) console.error('No se pudo enviar email de confirmación:', emailResult.error);
   }
 
-  const identificadorCarrito = body.cliente.email || body.cliente.telefono;
-  if (identificadorCarrito) {
-    await supabase
-      .from('carritos_abandonados')
-      .update({ recuperado: true })
-      .or(`email.eq.${body.cliente.email || ''},telefono.eq.${body.cliente.telefono || ''}`)
-      .eq('recuperado', false);
-  }
-
-  return NextResponse.json({ pedidoId: pedido.id, total: totalConFidelidad, resumed: Boolean(resumed) });
+  return NextResponse.json({ pedidoId: pedido.id, total: totalConFidelidad, resumed: Boolean(resumed), carritoId });
 }

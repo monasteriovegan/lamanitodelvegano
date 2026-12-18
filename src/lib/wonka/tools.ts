@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { createCalendarEvent, listCalendarEvents } from '@/lib/wonka/google-calendar';
 import { BusinessRepository } from '@/lib/repositories/business-repository';
 import { generateAmountSearchVariants, normalizeAmountToNumber } from '@/lib/messaging/amounts';
+import { resolveMetaPixelId } from '@/lib/meta/effective-config';
 
 export type WonkaToolContext = {
   actorType: 'wonka' | 'mcp' | 'admin';
@@ -396,10 +397,10 @@ export async function runWonkaTool(db: SupabaseClient, toolName: string, args: a
       result = data;
     } else if (toolName === 'meta_catalog_audit') {
       const catalogId = String(args?.catalog_id || '1613918067034823').trim();
-      let pixelId = String(args?.pixel_id || process.env.META_PIXEL_ID || '').trim();
+      let pixelId = String(args?.pixel_id || '').trim();
       if (!pixelId) {
         const { data: config } = await db.from('integraciones_secretas').select('meta_pixel_id').eq('id', 'global').maybeSingle();
-        pixelId = String(config?.meta_pixel_id || '').trim();
+        pixelId = resolveMetaPixelId(config?.meta_pixel_id);
       }
       const token = process.env.META_CATALOG_AUDIT_TOKEN || process.env.META_SYSTEM_USER_TOKEN || process.env.META_CONVERSIONS_API_ACCESS_TOKEN;
       let finalToken = token;

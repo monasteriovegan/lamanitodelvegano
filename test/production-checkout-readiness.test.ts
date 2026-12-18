@@ -32,7 +32,7 @@ test('checkout captures, validates and persists comuna, delivery date and custom
   assert.match(page, /fechaEntrega/);
   assert.match(route, /validDeliveryDates/);
   assert.match(route, /zoneCommunes/);
-  assert.match(route, /fecha_entrega:\s*fechaEntrega/);
+  assert.match(route, /fecha_entrega:\s*needsDeliveryDetails\s*\?\s*fechaEntrega/);
   assert.match(route, /notas:\s*body\.notas\?\.trim\(\) \|\| null/);
   assert.match(route, /deliveryDetailsError/);
   assert.match(migration, /add column if not exists notas text/i);
@@ -49,7 +49,7 @@ test('Mercado Pago charges exactly the persisted server-side order total, includ
 test('confirmation page uses the real pedidos schema and integer ids safely', () => {
   const page = read('src/app/pedido/[id]/page.tsx');
   assert.match(page, /estado/);
-  assert.doesNotMatch(page, /\bstatus\b/);
+  assert.doesNotMatch(page, /pedido\.status/);
   assert.doesNotMatch(page, /\bcliente\b/);
   assert.match(page, /String\(pedido\.id\)/);
   assert.match(page, /pedido\.estado === 'Pagado' && pedido\.payment_status === 'paid'/);

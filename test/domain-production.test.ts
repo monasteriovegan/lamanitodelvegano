@@ -33,7 +33,7 @@ test('callbacks y enlaces server-side reutilizan la URL operativa central', () =
     'src/lib/orders/order-notifications.ts',
     'src/lib/ai/remy-commerce.ts',
   ]) {
-    assert.match(read(path), /runtimeSiteUrl/);
+    assert.match(read(path), /runtimeSiteUrl|OFFICIAL_SITE_URL/);
   }
 });
 

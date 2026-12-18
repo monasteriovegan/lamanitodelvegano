@@ -15,12 +15,32 @@ export const maxDuration = 60;
 
 const HORAS_INACTIVIDAD = 2;
 const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
+const CLAIM_TIMEOUT_MS = 10 * 60 * 1000;
 
 function recoveryText(nombre: string, items: ItemCarrito[], subtotal: number) {
   const firstName = nombre ? ` ${nombre.split(' ')[0]}` : '';
   const itemNames = items.slice(0, 2).map((item) => `${item.qty}× ${item.nombre}`).join(', ');
   const more = items.length > 2 ? ` +${items.length - 2} más` : '';
   return `Hola${firstName} 🌱 Dejaste ${itemNames || 'productos'}${more} en tu carrito ($${subtotal.toLocaleString('es-CL')}). Si quieres, te ayudo a terminar el pedido por aquí.`;
+}
+
+async function claimCart(db: ReturnType<typeof createSupabaseServiceClient>, cartId: string) {
+  const token = crypto.randomUUID();
+  const staleBefore = new Date(Date.now() - CLAIM_TIMEOUT_MS).toISOString();
+  const { data, error } = await db
+    .from('carritos_abandonados')
+    .update({ recovery_claim_token: token, recovery_claimed_at: new Date().toISOString() })
+    .eq('id', cartId)
+    .eq('contactado', false)
+    .eq('recuperado', false)
+    .or(`recovery_claimed_at.is.null,recovery_claimed_at.lt.${staleBefore}`)
+    .select('id,recovery_claim_token')
+    .maybeSingle();
+  if (error) {
+    console.error('abandoned_cart_claim_failed', { cartId, reason: error.message });
+    return null;
+  }
+  return data?.recovery_claim_token === token ? token : null;
 }
 
 export async function GET(req: NextRequest) {
@@ -42,7 +62,7 @@ export async function GET(req: NextRequest) {
 
   const { data: carritos, error } = await db
     .from('carritos_abandonados')
-    .select('id,business_unit_id,conversation_id,customer_id,source_channel,nombre,email,telefono,items,subtotal,contactado,recuperado,last_activity_at')
+    .select('id,business_unit_id,conversation_id,customer_id,source_channel,nombre,email,telefono,items,subtotal,contactado,recuperado,last_activity_at,recovery_attempts')
     .eq('contactado', false)
     .eq('recuperado', false)
     .lte('last_activity_at', limite)
@@ -78,6 +98,12 @@ export async function GET(req: NextRequest) {
     // persisted cutover switch is enabled, this cron stops sending so only the
     // new opportunity runner owns the cart-abandoned stage.
     if (cutoverToOpportunityEngine) {
+      omitidos += 1;
+      continue;
+    }
+
+    const claimToken = await claimCart(db, String(carrito.id));
+    if (!claimToken) {
       omitidos += 1;
       continue;
     }
@@ -132,20 +158,41 @@ export async function GET(req: NextRequest) {
     }
 
     if (!sent && carrito.email) {
-      const result = await enviarEmail({
-        to: carrito.email,
-        subject: 'Dejaste algo en tu carrito 🌿',
-        html: plantillaCarritoAbandonado(nombre, items, subtotal),
-      });
-      sent = result.ok;
+      try {
+        const result = await enviarEmail({
+          to: carrito.email,
+          subject: 'Dejaste algo en tu carrito 🌿',
+          html: plantillaCarritoAbandonado(nombre, items, subtotal),
+        });
+        sent = result.ok;
+      } catch (sendError) {
+        console.error('abandoned_cart_email_failed', {
+          cartId: carrito.id,
+          reason: sendError instanceof Error ? sendError.message : 'unknown',
+        });
+      }
     }
 
     if (sent) {
       enviados += 1;
-      await db.from('carritos_abandonados').update({ contactado: true }).eq('id', carrito.id);
+      await db.from('carritos_abandonados').update({
+        contactado: true,
+        contacted_at: new Date().toISOString(),
+        last_contact_channel: carrito.telefono && carrito.conversation_id ? 'whatsapp' : 'email',
+        last_contact_error: null,
+        recovery_claim_token: null,
+        recovery_claimed_at: null,
+        recovery_attempts: Number(carrito.recovery_attempts || 0) + 1,
+      }).eq('id', carrito.id).eq('recovery_claim_token', claimToken);
     } else {
       const hasRecoveryChannel = Boolean(carrito.email || (carrito.telefono && carrito.conversation_id));
       hasRecoveryChannel ? (fallidos += 1) : (omitidos += 1);
+      await db.from('carritos_abandonados').update({
+        recovery_claim_token: null,
+        recovery_claimed_at: null,
+        recovery_attempts: Number(carrito.recovery_attempts || 0) + 1,
+        last_contact_error: hasRecoveryChannel ? 'no_message_sent' : 'no_recovery_channel',
+      }).eq('id', carrito.id).eq('recovery_claim_token', claimToken);
     }
   }
 

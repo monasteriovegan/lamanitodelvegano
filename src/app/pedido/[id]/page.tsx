@@ -4,6 +4,7 @@ import { SiteShell } from '@/components/layout/SiteShell';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { PurchaseTracking } from './PurchaseTracking';
 import { PaymentReturnRefresh } from './PaymentReturnRefresh';
+import { ClearCartOnPaid, PaymentReturnStage } from './OrderPaymentState';
 
 export default async function PedidoConfirmacionPage({
   params,
@@ -72,7 +73,9 @@ export default async function PedidoConfirmacionPage({
 
   return (
     <SiteShell>
+      {esExito && <ClearCartOnPaid pedidoId={orderId} />}
       {esExito && <PurchaseTracking pedidoId={orderId} total={Number(pedido.total || 0)} items={trackingItems} />}
+      {!esExito && <PaymentReturnStage pedidoId={orderId} status={query.status} />}
       <PaymentReturnRefresh active={query.status === 'success' && !esExito} />
       <main className="pt-[100px] px-4 pb-16 max-w-[480px] mx-auto text-center">
         <span className="text-5xl mb-4 block">{esExito ? '✅' : '⏳'}</span>
@@ -84,6 +87,8 @@ export default async function PedidoConfirmacionPage({
             ? `Gracias ${pedido.nombre_cliente || 'por tu compra'}, tu pago fue acreditado y el pedido quedó registrado. Te enviaremos la confirmación y las actualizaciones de estado por los datos de contacto que ingresaste.`
             : query.status === 'success'
               ? '¡Gracias por tu compra! Mercado Pago informó el regreso a la tienda y estamos esperando la confirmación segura del pago. Esta página se actualizará automáticamente.'
+              : ['failure', 'failed', 'cancelled', 'cancel'].includes(String(query.status || '').toLowerCase())
+                ? 'El pago no quedó confirmado. Tu carrito y tus datos siguen guardados para que puedas intentarlo nuevamente.'
               : 'Estamos confirmando el estado de tu pago. Puedes volver a esta página; el pedido se actualizará desde el webhook de pago.'}
         </p>
 
@@ -108,6 +113,7 @@ export default async function PedidoConfirmacionPage({
           <Link href="/" className="text-sm text-white/60 underline py-2">
             Volver a la tienda
           </Link>
+          {!esExito && <Link href="/checkout" className="rounded-full border border-neon/40 px-4 py-2 text-sm font-bold text-neon">Intentar pagar nuevamente</Link>}
         </div>
       </main>
     </SiteShell>

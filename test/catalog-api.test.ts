@@ -14,7 +14,7 @@ const product: CatalogProduct = {
 test('el DTO público conserva el catálogo vendible y excluye campos internos', () => {
   const dto = toPublicCatalogProduct(product);
   assert.equal(dto.variants[0].price, 23900);
-  assert.deepEqual(dto.availabilityDates, ['2026-09-12']);
+  assert.deepEqual(dto.availabilityDates, ['2026-12-22', '2026-12-23', '2026-12-24']);
   assert.equal('businessUnitId' in dto, false);
   assert.equal('cost' in dto, false);
   assert.equal('metadata' in dto.variants[0], false);

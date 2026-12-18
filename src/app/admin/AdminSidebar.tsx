@@ -31,6 +31,7 @@ const GRUPOS = [
       { href: '/admin/entregas', label: '📅 Entregas & Días', exact: false, roles: ['admin'] as Rol[] },
       { href: '/admin/zonas', label: '🚚 Zonas de Envío', exact: false, roles: ['admin'] as Rol[] },
       { href: '/admin/metricas', label: '📊 Ventas & Métricas', exact: false, roles: ['admin'] as Rol[] },
+      { href: '/admin/recuperacion', label: '🛒 Recuperación Checkout', exact: false, roles: ['admin', 'soporte'] as Rol[] },
       { href: '/admin/cupones', label: '🎟️ Cupones', exact: false, roles: ['admin', 'soporte'] as Rol[] },
     ],
   },

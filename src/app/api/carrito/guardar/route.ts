@@ -15,15 +15,18 @@ import type { ItemCarrito } from '@/types/domain';
  */
 export async function POST(req: NextRequest) {
   const body = await req.json();
-  const { nombre, email, telefono, items, subtotal } = body as {
+  const { nombre, email, telefono, items, subtotal, attribution } = body as {
     nombre?: string;
     email?: string;
     telefono?: string;
     items: ItemCarrito[];
     subtotal: number;
+    attribution?: Record<string, string>;
   };
 
-  const identificador = email || telefono;
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  const normalizedPhone = String(telefono || '').trim();
+  const identificador = normalizedEmail || normalizedPhone;
   if (!identificador || !items || items.length === 0) {
     return NextResponse.json({ ok: true }); // nada que guardar todavía
   }
@@ -33,32 +36,75 @@ export async function POST(req: NextRequest) {
   // upsert manual por identificador: busca un carrito no recuperado con el
   // mismo email o teléfono en las últimas 24h y lo actualiza; si no existe,
   // crea uno nuevo. Evita duplicar filas por cada guardado incremental.
-  const { data: existente } = await supabase
-    .from('carritos_abandonados')
-    .select('id')
-    .eq('recuperado', false)
-    .or(`email.eq.${email || ''},telefono.eq.${telefono || ''}`)
-    .gte('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const recentSince = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  let existente: { id: string } | null = null;
+  let lookupError: { message: string } | null = null;
+
+  // Query each normalized identifier separately. This avoids interpolating
+  // customer input into a PostgREST .or() expression and prevents one person
+  // from accidentally merging multiple independent carts.
+  if (normalizedEmail) {
+    const result = await supabase
+      .from('carritos_abandonados')
+      .select('id')
+      .eq('recuperado', false)
+      .is('order_id', null)
+      .eq('email', normalizedEmail)
+      .gte('created_at', recentSince)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    existente = result.data;
+    lookupError = result.error;
+  }
+  if (!existente && !lookupError && normalizedPhone) {
+    const result = await supabase
+      .from('carritos_abandonados')
+      .select('id')
+      .eq('recuperado', false)
+      .is('order_id', null)
+      .eq('telefono', normalizedPhone)
+      .gte('created_at', recentSince)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    existente = result.data;
+    lookupError = result.error;
+  }
+  if (lookupError) {
+    console.error('abandoned_cart_lookup_failed', { reason: lookupError.message });
+    return NextResponse.json({ error: 'No se pudo guardar el carrito.' }, { status: 500 });
+  }
 
   const payload = {
     identificador,
     nombre: nombre || null,
-    email: email || null,
-    telefono: telefono || null,
+    email: normalizedEmail || null,
+    telefono: normalizedPhone || null,
     items,
     subtotal,
     last_activity_at: new Date().toISOString(),
     contactado: false,
+    metadata: {
+      source: 'web_checkout',
+      attribution: attribution || {},
+    },
   };
 
   if (existente) {
-    await supabase.from('carritos_abandonados').update(payload).eq('id', existente.id);
+    const { error } = await supabase.from('carritos_abandonados').update(payload).eq('id', existente.id);
+    if (error) {
+      console.error('abandoned_cart_update_failed', { cartId: existente.id, reason: error.message });
+      return NextResponse.json({ error: 'No se pudo actualizar el carrito.' }, { status: 500 });
+    }
   } else {
-    await supabase.from('carritos_abandonados').insert(payload);
+    const { data, error } = await supabase.from('carritos_abandonados').insert(payload).select('id').single();
+    if (error) {
+      console.error('abandoned_cart_insert_failed', { reason: error.message });
+      return NextResponse.json({ error: 'No se pudo guardar el carrito.' }, { status: 500 });
+    }
+    existente = data;
   }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, carritoId: existente?.id || null });
 }

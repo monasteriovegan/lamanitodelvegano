@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { runtimeSiteUrl } from '../site-url.ts';
 import { externalSideEffectsBlocked } from '../runtime/preview-safety.ts';
+import { resolveMetaPixelId } from './effective-config.ts';
 
 type PurchaseItem = {
   sku?: string;
@@ -34,6 +35,16 @@ function normalizedPhoneHash(value: unknown) {
   return normalized ? crypto.createHash('sha256').update(normalized).digest('hex') : undefined;
 }
 
+function safeEventSourceUrl(value: unknown, orderId: string | number) {
+  const fallback = `${runtimeSiteUrl()}/pedido/${encodeURIComponent(String(orderId))}`;
+  try {
+    const candidate = new URL(String(value || fallback));
+    return candidate.protocol === 'http:' || candidate.protocol === 'https:' ? candidate.toString() : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 /**
  * Envía Purchase solo después de pago backend-verificado. El event_id es el
  * mismo que usa Pixel y conversion_events funciona además como outbox: un
@@ -54,7 +65,7 @@ export async function sendPaidPurchaseToMeta(db: SupabaseClient, orderId: string
       .maybeSingle(),
   ]);
 
-  const pixelId = String(process.env.META_PIXEL_ID || config?.meta_pixel_id || '').trim();
+  const pixelId = resolveMetaPixelId(config?.meta_pixel_id);
   if (!pixelId) return { sent: false, reason: 'not_configured' };
   if (!order) return { sent: false, reason: 'order_not_found' };
   if (String(order.source_channel || '').toLowerCase() !== 'web') {
@@ -178,18 +189,21 @@ export async function sendPaidPurchaseToMeta(db: SupabaseClient, orderId: string
           event_time: Math.floor(Date.now() / 1000),
           event_id: eventId,
           action_source: 'website',
-          event_source_url: attribution?.landing_url || `${runtimeSiteUrl()}/pedido/${order.id}`,
+          event_source_url: safeEventSourceUrl(attribution?.landing_url, order.id),
           user_data: userData,
           custom_data: {
             currency: String(order.currency || 'CLP').toUpperCase(),
             value: Number(order.total || 0),
             order_id: String(order.id),
             content_type: 'product',
-            content_ids: contents.map((item) => item.id),
-            contents,
+            ...(contents.length > 0
+              ? { content_ids: contents.map((item) => item.id), contents }
+              : {}),
           },
         }],
-        ...(process.env.META_TEST_EVENT_CODE ? { test_event_code: process.env.META_TEST_EVENT_CODE } : {}),
+        ...(process.env.VERCEL_ENV !== 'production' && process.env.META_TEST_EVENT_CODE
+          ? { test_event_code: process.env.META_TEST_EVENT_CODE }
+          : {}),
       }),
       cache: 'no-store',
     });
@@ -217,7 +231,7 @@ export async function sendPaidPurchaseToMeta(db: SupabaseClient, orderId: string
     events_received?: unknown;
     messages?: unknown;
     fbtrace_id?: unknown;
-    error?: { message?: unknown; fbtrace_id?: unknown };
+    error?: { message?: unknown; code?: unknown; error_subcode?: unknown; type?: unknown; fbtrace_id?: unknown };
   } | null = null;
   try {
     responseData = await response.json();
@@ -237,6 +251,9 @@ export async function sendPaidPurchaseToMeta(db: SupabaseClient, orderId: string
         ? [responseData.error.message]
         : [],
       fbtrace_id: responseData?.fbtrace_id || responseData?.error?.fbtrace_id || null,
+      error_code: responseData?.error?.code || null,
+      error_subcode: responseData?.error?.error_subcode || null,
+      error_type: responseData?.error?.type || null,
       timestamp: new Date().toISOString(),
       order_id: Number(order.id),
       event_id: eventId,
