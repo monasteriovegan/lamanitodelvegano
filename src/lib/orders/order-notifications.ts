@@ -180,6 +180,7 @@ async function sendOne(db: SupabaseClient, order: AdminOrder, event: OrderNotifi
   if (email) {
     const result = await enviarEmail({
       to: email,
+      idempotencyKey: `order-transition:${order.numeric_id}:${event}`,
       subject: event === 'payment_paid'
         ? `¡Gracias por tu compra! Pago confirmado · Pedido #${order.numeric_id}`
         : `${statusCopy(order.status).title} · Pedido #${order.numeric_id}`,

@@ -34,6 +34,28 @@ test('abandoned-cart automation claims rows before sending and releases the clai
   assert.match(cron, /persist_failed_after_send/);
   assert.match(cron, /send_uncertain/);
   assert.match(cron, /recovery_delivery_status: 'sending'/);
+  assert.match(cron, /abandoned-cart:\$\{String\(carrito\.id\)\}:email/);
+  assert.match(cron, /gte\('last_activity_at', new Date\(Date\.now\(\) - SERVICE_WINDOW_MS\)/);
+  assert.match(cron, /cartHasAvailableProducts/);
+});
+
+test('cart identity never treats missing email or phone as a match', () => {
+  const checkout = read('src/app/api/checkout/route.ts');
+  assert.match(checkout, /Boolean\(data && \(normalizedEmail \|\| normalizedPhone\)/);
+  assert.match(checkout, /Boolean\(data\.email\)/);
+  assert.match(checkout, /Boolean\(data\.telefono\)/);
+});
+
+test('email recovery uses provider idempotency and preserves uncertain delivery', () => {
+  const email = read('src/lib/email/resend.ts');
+  const checkout = read('src/app/api/checkout/route.ts');
+  const status = read('src/app/api/admin/meta/capi-status/route.ts');
+  assert.match(email, /Idempotency-Key/);
+  assert.match(email, /delivery: 'unknown'/);
+  assert.match(checkout, /order-confirmation:\$\{Number\(pedido\.id\)\}/);
+  assert.match(status, /read_probe_not_authoritative/);
+  assert.match(status, /writeAuthorization/);
+  assert.match(checkout, /gte\('last_activity_at', recentSince\)/);
 });
 
 test('public checkout tracing cannot forge payment or attach a foreign order', () => {

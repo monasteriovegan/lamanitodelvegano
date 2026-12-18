@@ -58,6 +58,48 @@ async function orderIsPaid(db: ReturnType<typeof createSupabaseServiceClient>, o
   return String(data?.payment_status || '').toLowerCase() === 'paid' || String(data?.estado || '').toLowerCase() === 'pagado';
 }
 
+async function cartHasAvailableProducts(
+  db: ReturnType<typeof createSupabaseServiceClient>,
+  items: ItemCarrito[],
+) {
+  const productIds = Array.from(new Set(items.map((item) => String(item.productoId || '')).filter(Boolean)));
+  const variantIds = Array.from(new Set(items.map((item) => String(item.variantId || '')).filter(Boolean)));
+  if (!productIds.length || items.length === 0) return false;
+
+  const [{ data: products, error: productsError }, { data: variants, error: variantsError }] = await Promise.all([
+    db.from('productos').select('id,activo,maneja_stock,stock').in('id', productIds),
+    variantIds.length
+      ? db.from('product_variants').select('id,product_id,is_active,manages_stock,stock').in('id', variantIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (productsError || variantsError) {
+    console.error('abandoned_cart_availability_check_failed', {
+      reason: productsError?.message || variantsError?.message || 'unknown',
+    });
+    return false;
+  }
+
+  const productById = new Map((products || []).map((product: any) => [String(product.id), product]));
+  const variantById = new Map((variants || []).map((variant: any) => [String(variant.id), variant]));
+  const variantQuantities = new Map<string, number>();
+  const productQuantities = new Map<string, number>();
+  for (const item of items) {
+    const qty = Math.max(1, Number(item.qty || 1));
+    if (item.variantId) variantQuantities.set(String(item.variantId), (variantQuantities.get(String(item.variantId)) || 0) + qty);
+    productQuantities.set(String(item.productoId), (productQuantities.get(String(item.productoId)) || 0) + qty);
+  }
+
+  return items.every((item) => {
+    const product = productById.get(String(item.productoId));
+    if (!product || product.activo !== true) return false;
+    const variant = item.variantId ? variantById.get(String(item.variantId)) : null;
+    if (item.variantId && (!variant || variant.product_id !== product.id || variant.is_active !== true)) return false;
+    if (variant?.manages_stock === true && Number(variant.stock || 0) < Number(variantQuantities.get(String(item.variantId)) || 1)) return false;
+    if (!variant && product.maneja_stock === true && Number(product.stock || 0) < Number(productQuantities.get(String(item.productoId)) || 1)) return false;
+    return true;
+  });
+}
+
 async function startDelivery(
   db: ReturnType<typeof createSupabaseServiceClient>,
   cartId: string,
@@ -123,6 +165,7 @@ export async function GET(req: NextRequest) {
     .eq('contactado', false)
     .eq('recuperado', false)
     .lte('last_activity_at', limite)
+    .gte('last_activity_at', new Date(Date.now() - SERVICE_WINDOW_MS).toISOString())
     .limit(50);
 
   if (error) {
@@ -141,6 +184,10 @@ export async function GET(req: NextRequest) {
       continue;
     }
     const items = Array.isArray(carrito.items) ? carrito.items as ItemCarrito[] : [];
+    if (!(await cartHasAvailableProducts(db, items))) {
+      omitidos += 1;
+      continue;
+    }
     const nombre = String(carrito.nombre || '');
     const subtotal = Number(carrito.subtotal || 0);
     let sent = false;
@@ -256,9 +303,21 @@ export async function GET(req: NextRequest) {
           to: carrito.email,
           subject: 'Dejaste algo en tu carrito 🌿',
           html: plantillaCarritoAbandonado(nombre, items, subtotal),
+          idempotencyKey: `abandoned-cart:${String(carrito.id)}:email`,
         });
-        sent = result.ok;
-        if (sent) await db.from('carritos_abandonados').update({ recovery_delivery_status: 'sent' }).eq('id', carrito.id).eq('recovery_claim_token', claimToken);
+        if (result.ok) {
+          sent = true;
+          await db.from('carritos_abandonados').update({
+            recovery_delivery_status: 'sent',
+            recovery_delivery_message_id: result.providerId || null,
+          }).eq('id', carrito.id).eq('recovery_claim_token', claimToken);
+        } else if (result.delivery === 'unknown') {
+          deliveryUncertain = true;
+          await db.from('carritos_abandonados').update({
+            recovery_delivery_status: 'sending',
+            last_contact_error: 'send_uncertain',
+          }).eq('id', carrito.id).eq('recovery_claim_token', claimToken);
+        }
       } catch (sendError) {
         console.error('abandoned_cart_email_failed', {
           cartId: carrito.id,

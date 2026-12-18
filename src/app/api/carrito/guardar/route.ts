@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import type { ItemCarrito } from '@/types/domain';
+import { normalizePhone } from '@/lib/messaging/normalize';
 
 /**
  * Guarda (upsert) el estado del carrito en progreso apenas el cliente deja
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest) {
   };
 
   const normalizedEmail = String(email || '').trim().toLowerCase();
-  const normalizedPhone = String(telefono || '').trim();
+  const normalizedPhone = normalizePhone(String(telefono || ''));
   const identificador = normalizedEmail || normalizedPhone;
   if (!identificador || !items || items.length === 0) {
     return NextResponse.json({ ok: true }); // nada que guardar todavía

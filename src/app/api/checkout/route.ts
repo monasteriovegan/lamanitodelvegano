@@ -13,6 +13,7 @@ import { getSchemaCapabilities } from '@/lib/repositories/schema-capabilities';
 import { verifyCheckoutSchemaReady } from '@/lib/repositories/checkout-schema-readiness';
 import { getDeliveryDateBlock } from '@/lib/orders/delivery-date';
 import { recordCheckoutStage } from '@/lib/checkout/tracing';
+import { normalizePhone } from '@/lib/messaging/normalize';
 
 type ProductionCheckoutRequest = CatalogCheckoutRequest & {
   fulfillmentMethod?: 'delivery' | 'pickup';
@@ -121,7 +122,8 @@ async function associateCartWithOrder(
   },
 ) {
   const normalizedEmail = String(input.email || '').trim().toLowerCase();
-  const normalizedPhone = String(input.phone || '').trim();
+  const normalizedPhone = normalizePhone(String(input.phone || ''));
+  const recentSince = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   let cart: { id: string; order_id?: number | null } | null = null;
 
   if (input.cartId && /^[0-9a-f-]{36}$/i.test(input.cartId)) {
@@ -132,9 +134,11 @@ async function associateCartWithOrder(
       .eq('recuperado', false)
       .maybeSingle();
     if (error) throw error;
-    const sameContact = data && ((!normalizedEmail || String(data.email || '').toLowerCase() === normalizedEmail)
-      || (!normalizedPhone || String(data.telefono || '') === normalizedPhone));
-    if (sameContact && !data.order_id) cart = data;
+    const sameContact = Boolean(data && (normalizedEmail || normalizedPhone) && (
+      (Boolean(normalizedEmail) && Boolean(data.email) && String(data.email).trim().toLowerCase() === normalizedEmail)
+      || (Boolean(normalizedPhone) && Boolean(data.telefono) && normalizePhone(String(data.telefono)) === normalizedPhone)
+    ));
+    if (sameContact && data && !data.order_id) cart = data;
     if (data?.order_id === input.orderId) cart = data;
   }
 
@@ -145,6 +149,7 @@ async function associateCartWithOrder(
       .eq('email', normalizedEmail)
       .eq('recuperado', false)
       .is('order_id', null)
+      .gte('last_activity_at', recentSince)
       .order('last_activity_at', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -158,6 +163,7 @@ async function associateCartWithOrder(
       .eq('telefono', normalizedPhone)
       .eq('recuperado', false)
       .is('order_id', null)
+      .gte('last_activity_at', recentSince)
       .order('last_activity_at', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -422,6 +428,7 @@ export async function POST(req: NextRequest) {
       .maybeSingle();
     const emailResult = await enviarEmail({
       to: body.cliente.email,
+      idempotencyKey: `order-confirmation:${Number(pedido.id)}`,
       subject: `Pedido recibido #${pedido.id.slice(0, 8)} — La Manito Del Vegano`,
       html: plantillaConfirmacionPedido({
         ...pedido,

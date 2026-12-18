@@ -15,11 +15,13 @@ import { externalSideEffectsBlocked } from '@/lib/runtime/preview-safety';
  * de prueba de Resend los emails no llegan de forma confiable a todos los
  * proveedores.
  */
-type EnviarResultado = { ok: true } | { ok: false; error: string };
+export type EnviarResultado =
+  | { ok: true; delivery: 'sent'; providerId?: string }
+  | { ok: false; delivery: 'not_sent' | 'unknown'; error: string };
 
-export async function enviarEmail(opts: { to: string; subject: string; html: string }): Promise<EnviarResultado> {
+export async function enviarEmail(opts: { to: string; subject: string; html: string; idempotencyKey?: string }): Promise<EnviarResultado> {
   if (externalSideEffectsBlocked()) {
-    return { ok: false, error: 'Envío bloqueado por el modo seguro de Preview.' };
+    return { ok: false, delivery: 'not_sent', error: 'Envío bloqueado por el modo seguro de Preview.' };
   }
   const supabase = createSupabaseServiceClient();
   const { data: config } = await supabase
@@ -32,11 +34,11 @@ export async function enviarEmail(opts: { to: string; subject: string; html: str
   const from = config?.resend_from_email;
 
   if (!apiKey || !from) {
-    return { ok: false, error: 'Resend no está configurado (falta API key o email remitente en /admin/integraciones).' };
+    return { ok: false, delivery: 'not_sent', error: 'Resend no está configurado (falta API key o email remitente en /admin/integraciones).' };
   }
 
   if (!opts.to) {
-    return { ok: false, error: 'El pedido no tiene email de contacto — no se envía.' };
+    return { ok: false, delivery: 'not_sent', error: 'El pedido no tiene email de contacto — no se envía.' };
   }
 
   try {
@@ -45,6 +47,7 @@ export async function enviarEmail(opts: { to: string; subject: string; html: str
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
+        ...(opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey.slice(0, 256) } : {}),
       },
       body: JSON.stringify({
         from: `La Manito Del Vegano <${from}>`,
@@ -56,11 +59,12 @@ export async function enviarEmail(opts: { to: string; subject: string; html: str
 
     if (!response.ok) {
       const detalle = await response.text();
-      return { ok: false, error: `Resend respondió ${response.status}: ${detalle}` };
+      return { ok: false, delivery: 'not_sent', error: `Resend respondió ${response.status}: ${detalle}` };
     }
 
-    return { ok: true };
+    const body = await response.json().catch(() => ({})) as { id?: string };
+    return { ok: true, delivery: 'sent', providerId: body.id || undefined };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Error desconocido enviando email.' };
+    return { ok: false, delivery: 'unknown', error: err instanceof Error ? err.message : 'Error desconocido enviando email.' };
   }
 }
