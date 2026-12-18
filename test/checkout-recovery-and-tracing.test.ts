@@ -43,5 +43,5 @@ test('checkout trace has a service-side deduplication key and additive migration
   const migration = read('supabase/migrations/20261215010000_checkout_recovery_and_trace.sql');
   assert.match(tracing, /onConflict: 'business_unit_id,event_id'/);
   assert.match(migration, /create table if not exists public\.checkout_stage_events/);
-  assert.match(migration, /carritos_abandonados.*order_id|alter table public\.carritos_abandonados/si);
+  assert.match(migration, /carritos_abandonados[\s\S]*order_id|alter table public\.carritos_abandonados/i);
 });

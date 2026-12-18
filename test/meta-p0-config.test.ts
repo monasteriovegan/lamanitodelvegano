@@ -15,4 +15,5 @@ test('production browser and CAPI share the effective Christmas Meta dataset', (
   assert.match(capi, /resolveMetaPixelId/);
   assert.match(capi, /purchase_\$\{order\.id\}/);
   assert.match(capi, /VERCEL_ENV !== 'production'/);
+  assert.match(config, /VERCEL_ENV === 'preview'/);
 });
