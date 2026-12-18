@@ -29,6 +29,20 @@ test('abandoned-cart automation claims rows before sending and releases the clai
   assert.match(cron, /recovery_claim_token/);
   assert.match(cron, /\.eq\('recovery_claim_token', claimToken\)/);
   assert.match(cron, /recovery_attempts/);
+  assert.match(cron, /recovery_delivery_status/);
+  assert.match(cron, /orderIsPaid/);
+  assert.match(cron, /persist_failed_after_send/);
+  assert.match(cron, /send_uncertain/);
+  assert.match(cron, /recovery_delivery_status: 'sending'/);
+});
+
+test('public checkout tracing cannot forge payment or attach a foreign order', () => {
+  const route = read('src/app/api/checkout/stage/route.ts');
+  assert.match(route, /PUBLIC_CHECKOUT_STAGES/);
+  assert.match(route, /checkout_stage_identity_not_client_writable/);
+  assert.match(route, /cartId: null/);
+  assert.match(route, /orderId: null/);
+  assert.doesNotMatch(route, /const orderId = Number/);
 });
 
 test('checkout availability exposes a visible retry path', () => {

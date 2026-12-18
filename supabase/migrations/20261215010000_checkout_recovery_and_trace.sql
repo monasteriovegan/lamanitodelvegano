@@ -9,10 +9,24 @@ alter table public.carritos_abandonados
   add column if not exists contacted_at timestamptz,
   add column if not exists last_contact_channel text,
   add column if not exists last_contact_error text,
-  add column if not exists recovered_at timestamptz;
+  add column if not exists recovered_at timestamptz,
+  add column if not exists recovery_delivery_status text not null default 'idle',
+  add column if not exists recovery_delivery_key text,
+  add column if not exists recovery_delivery_started_at timestamptz,
+  add column if not exists recovery_delivery_message_id text,
+  add column if not exists recovery_delivery_channel text;
+
+alter table public.carritos_abandonados
+  drop constraint if exists carritos_recovery_delivery_status_check;
+alter table public.carritos_abandonados
+  add constraint carritos_recovery_delivery_status_check
+  check (recovery_delivery_status in ('idle','sending','sent'));
 
 create index if not exists carritos_recovery_due_idx
   on public.carritos_abandonados (last_activity_at, recovery_claimed_at)
+  where contactado = false and recuperado = false;
+create index if not exists carritos_recovery_delivery_idx
+  on public.carritos_abandonados (recovery_delivery_status, recovery_delivery_started_at)
   where contactado = false and recuperado = false;
 
 -- Server-side checkout timeline. It intentionally stores stage metadata only;

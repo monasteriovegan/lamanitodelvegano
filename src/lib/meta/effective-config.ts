@@ -7,9 +7,10 @@ function clean(value: unknown) {
 }
 
 export function resolveMetaPixelId(databaseValue?: unknown) {
-  if (process.env.VERCEL_ENV === 'production' || process.env.VERCEL_ENV === 'preview') {
+  if (process.env.VERCEL_ENV === 'production') {
     return EFFECTIVE_PRODUCTION_META_PIXEL_ID;
   }
+  if (process.env.VERCEL_ENV === 'preview') return '';
   return clean(process.env.META_PIXEL_ID) || clean(databaseValue) || EFFECTIVE_PRODUCTION_META_PIXEL_ID;
 }
 

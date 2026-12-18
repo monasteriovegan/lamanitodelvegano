@@ -33,14 +33,71 @@ async function claimCart(db: ReturnType<typeof createSupabaseServiceClient>, car
     .eq('id', cartId)
     .eq('contactado', false)
     .eq('recuperado', false)
+    .eq('recovery_delivery_status', 'idle')
     .or(`recovery_claimed_at.is.null,recovery_claimed_at.lt.${staleBefore}`)
-    .select('id,recovery_claim_token')
+    .select('id,recovery_claim_token,recovery_delivery_status')
     .maybeSingle();
   if (error) {
     console.error('abandoned_cart_claim_failed', { cartId, reason: error.message });
     return null;
   }
-  return data?.recovery_claim_token === token ? token : null;
+  return data?.recovery_claim_token === token && data.recovery_delivery_status === 'idle' ? token : null;
+}
+
+async function orderIsPaid(db: ReturnType<typeof createSupabaseServiceClient>, orderId: number | null) {
+  if (!orderId) return false;
+  const { data, error } = await db
+    .from('pedidos')
+    .select('payment_status,estado')
+    .eq('id', orderId)
+    .maybeSingle();
+  if (error) {
+    console.error('abandoned_cart_paid_check_failed', { orderId, reason: error.message });
+    return true;
+  }
+  return String(data?.payment_status || '').toLowerCase() === 'paid' || String(data?.estado || '').toLowerCase() === 'pagado';
+}
+
+async function startDelivery(
+  db: ReturnType<typeof createSupabaseServiceClient>,
+  cartId: string,
+  claimToken: string,
+  channel: 'whatsapp' | 'email',
+) {
+  const { data, error } = await db
+    .from('carritos_abandonados')
+    .update({
+      recovery_delivery_status: 'sending',
+      recovery_delivery_key: `abandoned-cart:${cartId}:${channel}`,
+      recovery_delivery_started_at: new Date().toISOString(),
+      recovery_delivery_channel: channel,
+      last_contact_error: null,
+    })
+    .eq('id', cartId)
+    .eq('recovery_claim_token', claimToken)
+    .eq('recovery_delivery_status', 'idle')
+    .eq('contactado', false)
+    .eq('recuperado', false)
+    .select('id,recovery_delivery_status')
+    .maybeSingle();
+  if (error) {
+    console.error('abandoned_cart_delivery_claim_failed', { cartId, channel, reason: error.message });
+    return false;
+  }
+  return data?.recovery_delivery_status === 'sending';
+}
+
+async function releaseClaim(
+  db: ReturnType<typeof createSupabaseServiceClient>,
+  cartId: string,
+  claimToken: string,
+  patch: Record<string, unknown>,
+) {
+  await db
+    .from('carritos_abandonados')
+    .update({ recovery_claim_token: null, recovery_claimed_at: null, ...patch })
+    .eq('id', cartId)
+    .eq('recovery_claim_token', claimToken);
 }
 
 export async function GET(req: NextRequest) {
@@ -62,7 +119,7 @@ export async function GET(req: NextRequest) {
 
   const { data: carritos, error } = await db
     .from('carritos_abandonados')
-    .select('id,business_unit_id,conversation_id,customer_id,source_channel,nombre,email,telefono,items,subtotal,contactado,recuperado,last_activity_at,recovery_attempts')
+    .select('id,business_unit_id,conversation_id,customer_id,order_id,source_channel,nombre,email,telefono,items,subtotal,contactado,recuperado,last_activity_at,recovery_attempts,recovery_delivery_status')
     .eq('contactado', false)
     .eq('recuperado', false)
     .lte('last_activity_at', limite)
@@ -78,10 +135,16 @@ export async function GET(req: NextRequest) {
   let omitidos = 0;
 
   for (const carrito of carritos || []) {
+    if (await orderIsPaid(db, carrito.order_id ? Number(carrito.order_id) : null)) {
+      await db.from('carritos_abandonados').update({ recuperado: true, recovered_at: new Date().toISOString() }).eq('id', carrito.id).eq('order_id', carrito.order_id);
+      omitidos += 1;
+      continue;
+    }
     const items = Array.isArray(carrito.items) ? carrito.items as ItemCarrito[] : [];
     const nombre = String(carrito.nombre || '');
     const subtotal = Number(carrito.subtotal || 0);
     let sent = false;
+    let deliveryUncertain = false;
 
     if (carrito.conversation_id) {
       try {
@@ -108,6 +171,12 @@ export async function GET(req: NextRequest) {
       continue;
     }
 
+    if (await orderIsPaid(db, carrito.order_id ? Number(carrito.order_id) : null)) {
+      await releaseClaim(db, String(carrito.id), claimToken, { recuperado: true, recovered_at: new Date().toISOString() });
+      omitidos += 1;
+      continue;
+    }
+
     if (globalConfig?.ai_enabled && carrito.telefono && carrito.conversation_id && carrito.source_channel === 'whatsapp') {
       const { data: conversation } = await db.from('conversations')
         .select('id,ai_enabled,human_takeover,labels,metadata,external_conversation_id')
@@ -127,6 +196,16 @@ export async function GET(req: NextRequest) {
         const windowOpen = Boolean(inboundAt && Date.now() - new Date(inboundAt).getTime() < SERVICE_WINDOW_MS);
 
         if (windowOpen) {
+          const deliveryStarted = await startDelivery(db, String(carrito.id), claimToken, 'whatsapp');
+          if (!deliveryStarted) {
+            omitidos += 1;
+            continue;
+          }
+          if (await orderIsPaid(db, carrito.order_id ? Number(carrito.order_id) : null)) {
+            await releaseClaim(db, String(carrito.id), claimToken, { recovery_delivery_status: 'idle', recuperado: true, recovered_at: new Date().toISOString() });
+            omitidos += 1;
+            continue;
+          }
           try {
             const text = recoveryText(nombre, items, subtotal);
             const result = await sendMessage({
@@ -139,32 +218,47 @@ export async function GET(req: NextRequest) {
               automationAuthorized: true,
               agent: 'remy',
             });
-            await persistMessage(db, {
-              channel: 'whatsapp', provider: 'meta', transport: 'cloud_api', provider_message_id: result.providerMessageId,
-              external_thread_id: String(conversation.external_conversation_id || carrito.telefono),
-              external_user_id: String(conversation.external_conversation_id || carrito.telefono),
-              direction: 'outbound', sender_type: 'remy', text, message_type: 'text', sent_at: new Date().toISOString(),
-              raw_payload: { source: 'remy_cart_recovery', deterministic: true, provider_response: result.raw },
-            });
             sent = true;
+            try {
+              await persistMessage(db, {
+                channel: 'whatsapp', provider: 'meta', transport: 'cloud_api', provider_message_id: result.providerMessageId,
+                external_thread_id: String(conversation.external_conversation_id || carrito.telefono),
+                external_user_id: String(conversation.external_conversation_id || carrito.telefono),
+                direction: 'outbound', sender_type: 'remy', text, message_type: 'text', sent_at: new Date().toISOString(),
+                raw_payload: { source: 'remy_cart_recovery', deterministic: true, provider_response: result.raw },
+              });
+            } catch (persistError) {
+              console.error('remy_cart_recovery_persist_failed_after_send', { cartId: carrito.id, reason: persistError instanceof Error ? persistError.message : 'unknown' });
+            }
+            await db.from('carritos_abandonados').update({ recovery_delivery_status: 'sent', recovery_delivery_message_id: result.providerMessageId || null }).eq('id', carrito.id).eq('recovery_claim_token', claimToken);
           } catch (sendError) {
             console.error('remy_cart_recovery_whatsapp_failed', {
               cartId: carrito.id,
               reason: sendError instanceof Error ? sendError.message : 'unknown',
             });
+            // The provider may have accepted the message before a downstream
+            // usage/transport operation failed. Keep the delivery claim in an
+            // uncertain state so a later cron run cannot send a duplicate.
+            deliveryUncertain = true;
+            await db.from('carritos_abandonados').update({
+              recovery_delivery_status: 'sending',
+              last_contact_error: 'send_uncertain',
+            }).eq('id', carrito.id).eq('recovery_claim_token', claimToken);
           }
         }
       }
     }
 
     if (!sent && carrito.email) {
-      try {
+      const deliveryStarted = await startDelivery(db, String(carrito.id), claimToken, 'email');
+      if (deliveryStarted && !(await orderIsPaid(db, carrito.order_id ? Number(carrito.order_id) : null))) try {
         const result = await enviarEmail({
           to: carrito.email,
           subject: 'Dejaste algo en tu carrito 🌿',
           html: plantillaCarritoAbandonado(nombre, items, subtotal),
         });
         sent = result.ok;
+        if (sent) await db.from('carritos_abandonados').update({ recovery_delivery_status: 'sent' }).eq('id', carrito.id).eq('recovery_claim_token', claimToken);
       } catch (sendError) {
         console.error('abandoned_cart_email_failed', {
           cartId: carrito.id,
@@ -183,16 +277,16 @@ export async function GET(req: NextRequest) {
         recovery_claim_token: null,
         recovery_claimed_at: null,
         recovery_attempts: Number(carrito.recovery_attempts || 0) + 1,
-      }).eq('id', carrito.id).eq('recovery_claim_token', claimToken);
+        recovery_delivery_status: sent ? 'sent' : 'idle',
+      }).eq('id', carrito.id).eq('recovery_claim_token', claimToken).eq('recuperado', false);
     } else {
       const hasRecoveryChannel = Boolean(carrito.email || (carrito.telefono && carrito.conversation_id));
       hasRecoveryChannel ? (fallidos += 1) : (omitidos += 1);
-      await db.from('carritos_abandonados').update({
-        recovery_claim_token: null,
-        recovery_claimed_at: null,
+      await releaseClaim(db, String(carrito.id), claimToken, {
         recovery_attempts: Number(carrito.recovery_attempts || 0) + 1,
-        last_contact_error: hasRecoveryChannel ? 'no_message_sent' : 'no_recovery_channel',
-      }).eq('id', carrito.id).eq('recovery_claim_token', claimToken);
+        last_contact_error: deliveryUncertain ? 'send_uncertain' : (hasRecoveryChannel ? 'no_message_sent' : 'no_recovery_channel'),
+        recovery_delivery_status: deliveryUncertain ? 'sending' : 'idle',
+      });
     }
   }
 

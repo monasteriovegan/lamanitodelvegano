@@ -30,7 +30,6 @@ export function PaymentReturnStage({ pedidoId, status }: { pedidoId: string; sta
         outcome: stage === 'payment_cancelled' ? 'cancelled' : stage === 'payment_rejected' ? 'rejected' : 'pending',
         sessionId: `order:${pedidoId}`,
         eventId: `return:${pedidoId}:${stage}`,
-        orderId: pedidoId,
         metadata: { return_status: normalized },
       }),
       keepalive: true,
