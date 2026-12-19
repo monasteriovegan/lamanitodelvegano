@@ -5,7 +5,7 @@ import { useState, useMemo } from 'react';
 import type { Producto, AjustesData } from '@/types/domain';
 import { parseFormatos, parseVariedades } from '@/lib/pricing/formatos';
 import { useCart } from '@/lib/cart/CartContext';
-import { getNavidadProducts } from '@/lib/catalog/navidad';
+import { getNavidadCoverProducts, NAVIDAD_BOMBONES_15_IMAGE } from '@/lib/catalog/navidad';
 import { SafeStorageImage } from '@/components/media/SafeStorageImage';
 
 interface PromoEspecialProps {
@@ -20,9 +20,9 @@ export function PromoEspecial({ ajustes, productos }: PromoEspecialProps) {
   // Si no está activa o no hay imagen promocional, no renderizar nada.
   if (!activa || !imgUrl) return null;
 
-  const navidadProducts = getNavidadProducts(productos);
+  const navidadProducts = getNavidadCoverProducts(productos);
 
-  return <NavidadCampaignCover imgUrl={imgUrl} productos={navidadProducts} />;
+  return <NavidadCampaignCover imgUrl={NAVIDAD_BOMBONES_15_IMAGE} productos={navidadProducts} />;
 }
 
 function NavidadCampaignCover({ imgUrl, productos }: { imgUrl: string; productos: Producto[] }) {
