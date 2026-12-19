@@ -8,6 +8,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { Zona } from '@/types/domain';
 import { formatDeliveryDateLabel } from '@/lib/pricing/fechas';
 import { trackContact, trackInitiateCheckout } from '@/lib/analytics/client';
+import { captureAttribution } from '@/lib/analytics/capture-attribution';
 
 const FREE_SHIPPING_MINIMUM = 50_000;
 const PENDING_CHECKOUT_KEY = 'lmv_pending_checkout';
@@ -33,25 +34,7 @@ function CheckoutContent() {
   const [attribution, setAttribution] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const keys = ['fbclid', 'fbc', 'fbp', 'gclid', 'gbraid', 'wbraid', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
-    const captured = Object.fromEntries(
-      keys.map((key) => [key, params.get(key) || '']).filter(([, value]) => value),
-    );
-    const current = {
-      ...captured,
-      landing_url: window.location.href,
-      referrer: document.referrer || '',
-    };
-    let firstTouch: Record<string, string> = {};
-    try {
-      firstTouch = JSON.parse(localStorage.getItem('lmv_cart_attribution') || '{}');
-    } catch {
-      firstTouch = {};
-    }
-    const merged = { ...current, ...firstTouch, ...captured };
-    localStorage.setItem('lmv_cart_attribution', JSON.stringify(merged));
-    const updateId = window.setTimeout(() => setAttribution(merged), 0);
+    const updateId = window.setTimeout(() => setAttribution(captureAttribution()), 0);
     return () => window.clearTimeout(updateId);
   }, []);
 
@@ -105,7 +88,7 @@ function CheckoutContent() {
           telefono: telefono || null,
           items,
           subtotal,
-          attribution,
+          attribution: captureAttribution(),
         }),
       }).catch(() => {});
     }, 2000);
@@ -180,7 +163,7 @@ function CheckoutContent() {
           cuponCode: cuponCode || null,
           metodoPago,
           notas: notas.trim() || null,
-          attribution,
+          attribution: captureAttribution(),
         }),
       });
 
