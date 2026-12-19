@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { requireRole } from '@/lib/supabase/require-role';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { setupMetaMessaging } from '@/lib/meta/setup-messaging';
+import { resolveMetaPixelId } from '@/lib/meta/effective-config';
 
 const META_APP_ID = '1691394752113175';
 const GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
@@ -74,7 +75,7 @@ export async function guardarIntegraciones(formData: FormData) {
     wa_phone_number_id: String(formData.get('wa_phone_number_id') || '').trim() || current?.wa_phone_number_id || null,
     resend_api_key: submittedSecret(formData, 'resend_api_key') || current?.resend_api_key || null,
     resend_from_email: String(formData.get('resend_from_email') || '').trim() || current?.resend_from_email || null,
-    meta_pixel_id: String(formData.get('meta_pixel_id') || '').trim() || current?.meta_pixel_id || null,
+    meta_pixel_id: resolveMetaPixelId(String(formData.get('meta_pixel_id') || '').trim() || current?.meta_pixel_id),
     ga4_measurement_id: String(formData.get('ga4_measurement_id') || '').trim() || current?.ga4_measurement_id || null,
   };
 

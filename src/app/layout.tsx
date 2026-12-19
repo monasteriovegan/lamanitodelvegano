@@ -5,6 +5,7 @@ import { AnalyticsScripts } from '@/components/layout/AnalyticsScripts';
 import { CartProvider } from '@/lib/cart/CartContext';
 import { Suspense } from 'react';
 import { OFFICIAL_SITE_URL } from '@/lib/site-url';
+import { resolveMetaPixelId } from '@/lib/meta/effective-config';
 
 export const metadata: Metadata = {
   metadataBase: new URL(OFFICIAL_SITE_URL),
@@ -40,7 +41,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="antialiased">
         <Suspense fallback={null}>
           <AnalyticsScripts
-            metaPixelId={process.env.META_PIXEL_ID || integraciones?.meta_pixel_id}
+            metaPixelId={resolveMetaPixelId(integraciones?.meta_pixel_id)}
             ga4Id={integraciones?.ga4_measurement_id}
           />
         </Suspense>

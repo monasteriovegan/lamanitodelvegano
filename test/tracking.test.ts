@@ -30,7 +30,7 @@ test('Purchase exige pago verificado por backend y conserva event id estable', (
   const page = read('src/app/pedido/[id]/page.tsx');
   const client = read('src/lib/analytics/client.ts');
   assert.match(page, /pedido\.estado === 'Pagado' && pedido\.payment_status === 'paid'/);
-  assert.doesNotMatch(page, /status === 'success'/);
+  assert.match(page, /query\.status === 'success' && !esExito/);
   assert.match(client, /const eventId = `purchase_\$\{orderId\}`/);
 });
 
@@ -60,7 +60,9 @@ test('CAPI se invoca para estado paid y su outbox decide si enviar, deduplicar o
 test('diagnóstico CAPI valida autenticación sin enviar eventos', () => {
   const source = read('src/app/api/admin/meta/capi-status/route.ts');
   assert.match(source, /requireRole\(\['admin'\]\)/);
-  assert.match(source, /JSON\.stringify\(\{ data: \[\] \}\)/);
+  assert.match(source, /fields=id,name/);
+  assert.match(source, /method: 'GET'/);
+  assert.match(source, /returnedDatasetId/);
   assert.match(source, /eventSent: false/);
   assert.doesNotMatch(source, /accessToken:|token,/);
 });
