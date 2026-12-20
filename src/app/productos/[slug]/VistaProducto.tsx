@@ -7,7 +7,7 @@ import { ProductPurchasePanel } from '@/components/tienda/ProductPurchasePanel';
 import { trackViewContent } from '@/lib/analytics/client';
 import { SafeStorageImage } from '@/components/media/SafeStorageImage';
 
-export function VistaProducto({ producto }: { producto: Producto }) {
+export function VistaProducto({ producto, variantSku, related = [] }: { producto: Producto; variantSku?: string; related?: Producto[] }) {
   // ViewContent / view_item: se dispara una sola vez al entrar a la página
   // del producto — es el evento que Meta/Google usan para armar públicos
   // de retargeting ("gente que vio este producto y no compró").
@@ -50,7 +50,21 @@ export function VistaProducto({ producto }: { producto: Producto }) {
         <p className="text-sm text-white/75 leading-relaxed mb-4">{producto.descripcion}</p>
       )}
 
-      <ProductPurchasePanel producto={producto} />
+      <ProductPurchasePanel producto={producto} initialVariantSku={variantSku} />
+      {related.length > 0 && <section className="mt-8 border-t border-white/10 pt-5">
+        <h2 className="font-display text-lg font-bold text-white">Completa tu pedido</h2>
+        <p className="mt-1 mb-4 text-xs text-white/70">Añade un dulce artesanal a tu compra y aprovecha el mismo despacho.</p>
+        <div className="space-y-3">
+          {related.map((item) => {
+            const variant = item.variants?.find((v) => item.slug === 'alfajores-canamo' ? v.name === 'Pack 4' : /9 unidades/.test(v.name)) || item.variants?.[0];
+            return <Link key={item.id} href={`/productos/${item.slug}${variant?.sku ? '?variant=' + encodeURIComponent(variant.sku) : ''}`} className="flex gap-3 items-center rounded-xl border border-white/10 bg-white/5 p-3 hover:border-neon">
+              <SafeStorageImage src={item.imagen_url} alt={item.nombre} className="h-20 w-20 rounded-lg object-contain" fallback={<span>{item.emoji}</span>} />
+              <div className="flex-1 min-w-0"><p className="text-sm font-bold text-white">{item.nombre}</p><p className="text-xs text-white/70">{variant?.name || ''}</p><p className="font-bold text-neon">${(variant?.price ?? item.precio).toLocaleString('es-CL')}</p></div>
+              <span className="text-xs font-bold text-neon">Ver →</span>
+            </Link>;
+          })}
+        </div>
+      </section>}
 
       <div className="mt-5 grid grid-cols-2 gap-2">
         <Link

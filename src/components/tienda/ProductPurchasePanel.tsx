@@ -13,7 +13,7 @@ import {
   purchaseActionState,
 } from '@/lib/catalog/purchase-option-state';
 
-export function ProductPurchasePanel({ producto, onAdded }: { producto: Producto; onAdded?: () => void }) {
+export function ProductPurchasePanel({ producto, onAdded, initialVariantSku }: { producto: Producto; onAdded?: () => void; initialVariantSku?: string }) {
   const { addItem, openCart } = useCart();
 
   const hasCanonicalVariants = Boolean(producto.variants && producto.variants.length > 0);
@@ -24,7 +24,8 @@ export function ProductPurchasePanel({ producto, onAdded }: { producto: Producto
     : 0;
 
   // Canonical state
-  const [canonicalVariantIdx, setCanonicalVariantIdx] = useState(preferredCanonicalVariantIdx);
+  const requestedVariantIdx = initialVariantSku ? canonicalVariants.findIndex((variant) => variant.sku === initialVariantSku) : -1;
+  const [canonicalVariantIdx, setCanonicalVariantIdx] = useState(requestedVariantIdx >= 0 ? requestedVariantIdx : preferredCanonicalVariantIdx);
   const [optionsState, setOptionsState] = useState<Record<string, Record<string, number>>>(() =>
     buildInitialOptionState(canonicalOptionGroups),
   );

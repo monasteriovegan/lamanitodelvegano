@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { SiteShell } from '@/components/layout/SiteShell';
 import { VistaProducto } from './VistaProducto';
-import { getProductoBySlug } from '@/lib/data/catalogo';
+import { getProductoBySlug, getProductosActivos } from '@/lib/data/catalogo';
+import { christmasOffer } from '@/lib/catalog/christmas-specials';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,14 +39,16 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   };
 }
 
-export default async function ProductoPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function ProductoPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ variant?: string }> }) {
   const { slug } = await params;
   const producto = await getProductoBySlug(slug);
   if (!producto) notFound();
+  const variantSku = (await searchParams).variant;
+  const related = christmasOffer(slug) ? (await getProductosActivos()).filter((p) => ['alfajores-canamo','brigadeiros-trufas-surtidos','protein-balls'].includes(p.slug || '')) : [];
 
   return (
     <SiteShell>
-      <VistaProducto producto={producto} />
+      <VistaProducto producto={producto} variantSku={variantSku} related={related} />
     </SiteShell>
   );
 }

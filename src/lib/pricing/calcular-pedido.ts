@@ -1,4 +1,5 @@
 import 'server-only';
+import { christmasOrdersOpen, christmasOffer, christmasShippingIncluded } from '@/lib/catalog/christmas-specials';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { BusinessRepository } from '@/lib/repositories/business-repository';
 import { parseFormatos } from './formatos';
@@ -43,6 +44,7 @@ export async function calcularPedido(req: CatalogCheckoutRequest, businessUnitId
 
   const businessId = businessUnitId || (await new BusinessRepository(supabase).requireDefault()).id;
   const productIds = req.items.map((i) => i.productoId);
+  if (productIds.some(christmasOffer) && !christmasOrdersOpen()) return { ok: false, error: 'Las reservas navideñas han cerrado.' };
   const { data: productos, error: prodErr } = await supabase
     .from('productos')
     .select('*')
@@ -156,7 +158,7 @@ export async function calcularPedido(req: CatalogCheckoutRequest, businessUnitId
     if (zona) {
       costoEnvio = Number(zona.precio || 0);
       zonaNombre = zona.nombre;
-      if (subtotal >= FREE_SHIPPING_MINIMUM) costoEnvio = 0;
+      if (subtotal >= FREE_SHIPPING_MINIMUM || christmasShippingIncluded(itemsResueltos.map((item) => item.productoId), req.zonaId)) costoEnvio = 0;
     }
   }
 

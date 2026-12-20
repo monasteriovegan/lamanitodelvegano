@@ -1,5 +1,6 @@
 import { SiteShell } from '@/components/layout/SiteShell';
 import { Hero } from '@/components/layout/Hero';
+import { ChristmasHero } from '@/components/layout/ChristmasHero';
 import { CatalogoGrid } from '@/components/tienda/CatalogoGrid';
 import { CampaignFeaturedGrid } from '@/components/tienda/CampaignFeaturedGrid';
 import { PromoEspecial } from '@/components/tienda/PromoEspecial';
@@ -26,7 +27,7 @@ export default async function HomePage() {
   return (
     <SiteShell>
       <main>
-        <Hero />
+        <ChristmasHero productos={productos} fallback={<Hero />} />
 
         {!cyber && ajustes?.data && (
           <PromoEspecial ajustes={ajustes.data} productos={productos} />

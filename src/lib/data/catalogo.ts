@@ -4,6 +4,7 @@ import { CatalogRepository } from '@/lib/catalog/catalog-repository';
 import { effectiveCatalogOptionGroups } from '@/lib/catalog/selection';
 import { syncDulcesCatalog } from '@/lib/catalog/sync-dulces-catalog';
 import { isPublicCatalogProduct } from '@/lib/catalog/public-visibility';
+import { christmasProductAvailable } from '@/lib/catalog/christmas-specials';
 import type { CatalogProduct } from '@/lib/catalog/types';
 import type { Producto, Categoria, Zona, AjustesPublicos } from '@/types/domain';
 
@@ -145,7 +146,7 @@ export async function getProductosActivos(businessUnitId?: string | null): Promi
   }
   const catalogById = new Map((catalogProducts || []).map((product) => [product.id, product]));
   return (data || [])
-    .filter((p: any) => isPublicCatalogProduct(p))
+    .filter((p: any) => isPublicCatalogProduct(p) && christmasProductAvailable(p.slug))
     .filter((p: any) => !/prueba/i.test(p.slug || '') && !/prueba/i.test(p.nombre || ''))
     .map((p: any) => mapProductoRow(p, catalogById.get(String(p.id))));
 }
@@ -205,7 +206,7 @@ export async function getProductoById(id: string, businessUnitId?: string | null
     new CatalogRepository(supabase).listActive(businessId),
   ]);
 
-  if (error || !data || !isPublicCatalogProduct(data)) return null;
+  if (error || !data || (!isPublicCatalogProduct(data) || !christmasProductAvailable(data.slug))) return null;
   return mapProductoRow(data, catalogProducts.find((product) => product.id === String(data.id)));
 }
 
@@ -243,6 +244,6 @@ export async function getProductoBySlug(slug: string, businessUnitId?: string | 
     }
   }
 
-  if (error || !data || !isPublicCatalogProduct(data) || /prueba/i.test(data.slug || '') || /prueba/i.test(data.nombre || '')) return null;
+  if (error || !data || (!isPublicCatalogProduct(data) || !christmasProductAvailable(data.slug)) || /prueba/i.test(data.slug || '') || /prueba/i.test(data.nombre || '')) return null;
   return mapProductoRow(data, catalogProducts.find((product) => product.id === String(data.id)));
 }

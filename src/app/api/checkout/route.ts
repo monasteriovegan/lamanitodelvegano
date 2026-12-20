@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { calcularPedido, type CatalogCheckoutRequest } from '@/lib/pricing/calcular-pedido';
 import { activeDeliveryDates } from '@/lib/pricing/fechas';
+import { christmasDeliveryDates, christmasOffer, christmasOrdersOpen } from '@/lib/catalog/christmas-specials';
 import { validarPin } from '@/lib/pricing/fidelidad';
 import { enviarEmail } from '@/lib/email/resend';
 import { plantillaConfirmacionPedido } from '@/lib/email/templates';
@@ -33,7 +34,7 @@ async function validDeliveryDates(productIds: string[]) {
   if (error) throw error;
   if ((data || []).length !== uniqueIds.length) return [];
   const business = await new BusinessRepository(db).requireDefault();
-  const candidateDates = activeDeliveryDates();
+  const candidateDates = christmasDeliveryDates(activeDeliveryDates(), uniqueIds);
   if (!candidateDates.length) return [];
 
   const { data: blockedRows, error: blockedError } = await db
@@ -139,6 +140,10 @@ export async function POST(req: NextRequest) {
   const fulfillmentMethod = body.fulfillmentMethod === 'pickup' ? 'pickup' : 'delivery';
   const paymentMethod = String(body.metodoPago || '').trim().toLowerCase();
 
+  const hasChristmasOffer = (body.items || []).some((item) => christmasOffer(item.productoId));
+  if (hasChristmasOffer && (!christmasOrdersOpen() || fulfillmentMethod !== 'delivery')) {
+    return NextResponse.json({ error: 'Los especiales de Navidad requieren despacho y reservas antes del 23 de diciembre a las 16:00.' }, { status: 400 });
+  }
   const needsDeliveryDetails = fulfillmentMethod === 'delivery';
   if (!body.cliente?.nombre || !body.cliente?.telefono || !idempotencyKey
     || (needsDeliveryDetails && (!body.cliente?.direccion || !comuna || !fechaEntrega))) {
