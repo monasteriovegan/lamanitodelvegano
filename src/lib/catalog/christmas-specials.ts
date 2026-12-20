@@ -30,3 +30,23 @@ export function christmasDeliveryDates(base: string[], products: readonly unknow
 export function christmasShippingIncluded(products: readonly unknown[], zoneId: unknown) {
   return typeof zoneId === 'string' && FREE_ZONES.has(zoneId) && products.some((product) => christmasOffer(product)?.includedShipping);
 }
+
+ // The three advertised add-on formats only; base catalogue prices stay unchanged.
+export const CHRISTMAS_ADDON_SKUS = ['LMV-ALF-HEMP-04','LMV-TRUFA-09','LMV-PBALL-09'] as const;
+export function christmasAddonSku(sku: unknown) {
+  return typeof sku === 'string' && (CHRISTMAS_ADDON_SKUS as readonly string[]).includes(sku);
+}
+export function christmasAddonPrice(price: number) {
+  return Math.round(price * 0.8);
+}
+type ChristmasCartLine = { productoId: string; precio: number; qty: number; variantSku?: string | null; sku?: string | null };
+export function christmasAddonEligible(items: readonly ChristmasCartLine[], now = new Date()) {
+  return christmasOrdersOpen(now) && items.some(item => item.qty > 0 && Boolean(christmasOffer(item.productoId)));
+}
+export function christmasCartUnitPrice(item: ChristmasCartLine, eligible: boolean) {
+  return eligible && christmasAddonSku(item.variantSku || item.sku) ? christmasAddonPrice(item.precio) : item.precio;
+}
+export function christmasCartSavings(items: readonly ChristmasCartLine[], now = new Date()) {
+  const eligible = christmasAddonEligible(items, now);
+  return items.reduce((sum, item) => sum + (item.precio - christmasCartUnitPrice(item, eligible)) * item.qty, 0);
+}

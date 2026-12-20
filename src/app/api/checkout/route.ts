@@ -221,7 +221,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const calculo = await calcularPedido({ ...body, zonaId: needsDeliveryDetails ? body.zonaId : null }, business.id);
+  const calculo = await calcularPedido({ ...body, zonaId: needsDeliveryDetails ? body.zonaId : null }, business.id, true);
   if (!calculo.ok) {
     return NextResponse.json({ error: calculo.error }, { status: 400 });
   }

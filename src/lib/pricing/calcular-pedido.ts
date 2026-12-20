@@ -1,5 +1,5 @@
 import 'server-only';
-import { christmasOrdersOpen, christmasOffer, christmasShippingIncluded } from '@/lib/catalog/christmas-specials';
+import { christmasOrdersOpen, christmasOffer, christmasShippingIncluded, christmasAddonEligible, christmasCartUnitPrice } from '@/lib/catalog/christmas-specials';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { BusinessRepository } from '@/lib/repositories/business-repository';
 import { parseFormatos } from './formatos';
@@ -35,7 +35,7 @@ export interface ResultadoCalculo {
  * El catálogo se filtra por business_unit_id. Mientras la tienda pública siga
  * siendo La Manito, businessUnitId puede omitirse y se resuelve la unidad canónica.
  */
-export async function calcularPedido(req: CatalogCheckoutRequest, businessUnitId?: string | null): Promise<ResultadoCalculo> {
+export async function calcularPedido(req: CatalogCheckoutRequest, businessUnitId?: string | null, applyChristmasBundle = false): Promise<ResultadoCalculo> {
   const supabase = createSupabaseServiceClient();
 
   if (!req.items || req.items.length === 0) {
@@ -149,6 +149,14 @@ export async function calcularPedido(req: CatalogCheckoutRequest, businessUnitId
     });
   }
 
+  // Only the public web checkout opts into this conditional promotion. The
+  // canonical variant and price are already resolved server-side.
+  const addonEligible = applyChristmasBundle && christmasAddonEligible(itemsResueltos);
+  if (addonEligible) {
+    for (const item of itemsResueltos) {
+      item.precio = christmasCartUnitPrice(item, true);
+    }
+  }
   const subtotal = itemsResueltos.reduce((sum, i) => sum + i.precio * i.qty, 0);
 
   let costoEnvio = 0;

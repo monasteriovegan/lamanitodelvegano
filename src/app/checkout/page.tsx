@@ -7,7 +7,7 @@ import { useCart } from '@/lib/cart/CartContext';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { Zona } from '@/types/domain';
 import { formatDeliveryDateLabel } from '@/lib/pricing/fechas';
-import { christmasOffer, christmasShippingIncluded } from '@/lib/catalog/christmas-specials';
+import { christmasOffer, christmasShippingIncluded, christmasCartSavings } from '@/lib/catalog/christmas-specials';
 import { trackContact, trackInitiateCheckout } from '@/lib/analytics/client';
 
 const FREE_SHIPPING_MINIMUM = 50_000;
@@ -336,6 +336,7 @@ function CheckoutContent() {
           {error && <div className="bg-[rgba(239,68,68,0.1)] border border-[rgba(239,68,68,0.3)] text-rojo text-sm rounded-xl p-3">{error}</div>}
 
           <div className="bg-white/5 rounded-xl p-4">
+            {christmasCartSavings(items) > 0 && <div className="mb-2 flex items-center justify-between text-xs text-neon font-bold"><span>Ahorro extras navideños (20%)</span><span>−${christmasCartSavings(items).toLocaleString('es-CL')}</span></div>}
             <div className="mb-2 flex items-center justify-between text-xs"><span className="text-muted">{fulfillmentMethod === 'pickup' ? 'Retiro' : 'Despacho estimado'}</span><span className={fulfillmentMethod === 'pickup' || (zonaSeleccionada && envioEstimado === 0) ? 'font-bold text-neon' : 'text-white/70'}>{fulfillmentMethod === 'pickup' ? 'Gratis' : !zonaSeleccionada ? '—' : envioEstimado === 0 ? 'Gratis' : `$${envioEstimado.toLocaleString('es-CL')}`}</span></div>
             <div className="flex items-center justify-between border-t border-white/10 pt-3"><span className="text-sm text-muted">Total estimado*</span><span className="font-display font-bold text-xl text-neon">${totalEstimado.toLocaleString('es-CL')}</span></div>
           </div>

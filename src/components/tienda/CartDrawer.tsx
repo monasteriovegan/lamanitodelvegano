@@ -2,10 +2,13 @@
 
 import Link from 'next/link';
 import { useCart, itemKey } from '@/lib/cart/CartContext';
+import { christmasAddonEligible, christmasCartUnitPrice, christmasCartSavings } from '@/lib/catalog/christmas-specials';
 
 export function CartDrawer() {
   const { items, isOpen, closeCart, changeQty, subtotal } = useCart();
 
+  const addonEligible = christmasAddonEligible(items);
+  const savings = christmasCartSavings(items);
   return (
     <>
       {isOpen && <div className="fixed inset-0 bg-black/60 z-[350]" onClick={closeCart} />}
@@ -33,6 +36,7 @@ export function CartDrawer() {
             <div className="flex flex-col gap-3">
               {items.map((item) => {
                 const key = itemKey(item);
+                const price = christmasCartUnitPrice(item, addonEligible);
                 return (
                   <div key={key} className="flex items-center gap-3 bg-white/5 rounded-xl p-3">
                     <span className="text-2xl">{item.emoji}</span>
@@ -43,7 +47,7 @@ export function CartDrawer() {
                           {[item.variedad, item.formato].filter(Boolean).join(' · ')}
                         </p>
                       )}
-                      <p className="text-xs text-neon font-bold">${item.precio.toLocaleString('es-CL')}</p>
+                      <p className="text-xs text-neon font-bold">{price < item.precio && <s className="mr-2 text-white/50">${item.precio.toLocaleString('es-CL')}</s>}${price.toLocaleString('es-CL')}{price < item.precio && <span className="ml-2 text-[10px]">-20%</span>}</p>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <button
@@ -69,6 +73,7 @@ export function CartDrawer() {
 
         {items.length > 0 && (
           <div className="p-5 border-t border-[rgba(0,255,179,0.1)]">
+            {savings > 0 && <p className="mb-3 rounded-lg bg-neon/10 p-2 text-xs font-bold text-neon">Ahorras ${savings.toLocaleString('es-CL')} con tu especial Navidad</p>}
             <div className="flex items-center justify-between mb-4">
               <span className="text-sm text-muted">Subtotal</span>
               <span className="font-display font-bold text-xl text-neon">${subtotal.toLocaleString('es-CL')}</span>

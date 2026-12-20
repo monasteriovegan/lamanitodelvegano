@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useCallback, useMemo, useEffect } from 'react';
 import type { CatalogCartItem } from '@/lib/catalog/catalog-cart';
 import { catalogCartItemKey } from '@/lib/catalog/catalog-cart';
+import { christmasCartSavings } from '@/lib/catalog/christmas-specials';
 
 interface CartContextValue {
   items: CatalogCartItem[];
@@ -100,7 +101,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const count = useMemo(() => items.reduce((sum, i) => sum + i.qty, 0), [items]);
-  const subtotal = useMemo(() => items.reduce((sum, i) => sum + i.qty * i.precio, 0), [items]);
+  const subtotal = useMemo(() => items.reduce((sum, i) => sum + i.qty * i.precio, 0) - christmasCartSavings(items), [items]);
 
   const value: CartContextValue = {
     items,

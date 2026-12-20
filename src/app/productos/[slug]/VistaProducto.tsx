@@ -6,6 +6,7 @@ import type { Producto } from '@/types/domain';
 import { ProductPurchasePanel } from '@/components/tienda/ProductPurchasePanel';
 import { trackViewContent } from '@/lib/analytics/client';
 import { SafeStorageImage } from '@/components/media/SafeStorageImage';
+import { christmasAddonSku, christmasAddonPrice } from '@/lib/catalog/christmas-specials';
 
 export function VistaProducto({ producto, variantSku, related = [] }: { producto: Producto; variantSku?: string; related?: Producto[] }) {
   // ViewContent / view_item: se dispara una sola vez al entrar a la página
@@ -52,15 +53,16 @@ export function VistaProducto({ producto, variantSku, related = [] }: { producto
 
       <ProductPurchasePanel producto={producto} initialVariantSku={variantSku} />
       {related.length > 0 && <section className="mt-8 border-t border-white/10 pt-5">
-        <h2 className="font-display text-lg font-bold text-white">Completa tu pedido</h2>
-        <p className="mt-1 mb-4 text-xs text-white/70">Añade un dulce artesanal a tu compra y aprovecha el mismo despacho.</p>
+        <h2 className="font-display text-xl font-bold text-white">Completa tu pedido con 20% de descuento</h2>
+        <p className="mt-1 mb-4 text-sm text-white/75">Oferta exclusiva al llevar un especial navideño en el mismo carrito. ¡Aprovecha el mismo despacho!</p>
         <div className="space-y-3">
           {related.map((item) => {
-            const variant = item.variants?.find((v) => item.slug === 'alfajores-canamo' ? v.name === 'Pack 4' : /9 unidades/.test(v.name)) || item.variants?.[0];
+            const variant = item.variants?.find((v) => christmasAddonSku(v.sku));
+            if (!variant) return null;
             return <Link key={item.id} href={`/productos/${item.slug}${variant?.sku ? '?variant=' + encodeURIComponent(variant.sku) : ''}`} className="flex gap-3 items-center rounded-xl border border-white/10 bg-white/5 p-3 hover:border-neon">
               <SafeStorageImage src={item.imagen_url} alt={item.nombre} className="h-20 w-20 rounded-lg object-contain" fallback={<span>{item.emoji}</span>} />
-              <div className="flex-1 min-w-0"><p className="text-sm font-bold text-white">{item.nombre}</p><p className="text-xs text-white/70">{variant?.name || ''}</p><p className="font-bold text-neon">${(variant?.price ?? item.precio).toLocaleString('es-CL')}</p></div>
-              <span className="text-xs font-bold text-neon">Ver →</span>
+              <div className="flex-1 min-w-0"><p className="text-sm font-bold text-white">{item.nombre}</p><p className="text-xs text-white/70">{variant.name}</p><div className="mt-1 flex flex-wrap gap-2 items-baseline"><s className="text-xs text-white/55">${variant.price.toLocaleString('es-CL')}</s><span className="text-lg font-extrabold text-neon">${christmasAddonPrice(variant.price).toLocaleString('es-CL')}</span><span className="rounded bg-neon/15 px-1.5 py-0.5 text-[10px] font-bold text-neon">-20%</span></div></div>
+              <span className="rounded-lg bg-neon px-2.5 py-2 text-xs font-bold text-[#020705]">Elegir →</span>
             </Link>;
           })}
         </div>

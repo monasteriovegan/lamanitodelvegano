@@ -4,6 +4,7 @@ import { useState, useMemo, useRef } from 'react';
 import type { Producto } from '@/types/domain';
 import { parseFormatos, parseVariedades } from '@/lib/pricing/formatos';
 import { useCart } from '@/lib/cart/CartContext';
+import { christmasAddonSku, christmasAddonEligible, christmasAddonPrice, christmasOrdersOpen } from '@/lib/catalog/christmas-specials';
 import { trackAddToCart } from '@/lib/analytics/client';
 import { OptionQuantitySelector } from './OptionQuantitySelector';
 import type { CatalogCartSelection } from '@/lib/catalog/catalog-cart';
@@ -14,7 +15,7 @@ import {
 } from '@/lib/catalog/purchase-option-state';
 
 export function ProductPurchasePanel({ producto, onAdded, initialVariantSku }: { producto: Producto; onAdded?: () => void; initialVariantSku?: string }) {
-  const { addItem, openCart } = useCart();
+  const { items, addItem, openCart } = useCart();
 
   const hasCanonicalVariants = Boolean(producto.variants && producto.variants.length > 0);
   const canonicalVariants = producto.variants || [];
@@ -58,8 +59,11 @@ export function ProductPurchasePanel({ producto, onAdded, initialVariantSku }: {
     );
     const selections: CatalogCartSelection[] = selectionProgress.selections;
 
-    const unitPrice = activeVariant.price;
-    const compareAtPrice = activeVariant.compareAtPrice || activeVariant.compare_at_price || producto.precio_anterior || null;
+    const basePrice = activeVariant.price;
+    const addonOffer = christmasOrdersOpen() && christmasAddonSku(activeVariant.sku);
+    const addonApplied = addonOffer && christmasAddonEligible(items);
+    const unitPrice = addonApplied ? christmasAddonPrice(basePrice) : basePrice;
+    const compareAtPrice = addonApplied ? basePrice : activeVariant.compareAtPrice || activeVariant.compare_at_price || producto.precio_anterior || null;
     const totalPrice = unitPrice * quantity;
     const actionState = purchaseActionState(quantity, selectionProgress);
 
@@ -77,7 +81,7 @@ export function ProductPurchasePanel({ producto, onAdded, initialVariantSku }: {
       addItem({
         productoId: producto.id,
         nombre: producto.nombre,
-        precio: unitPrice,
+        precio: basePrice,
         qty: quantity,
         emoji: producto.emoji || '🌱',
         formato: activeVariant.name,
@@ -195,6 +199,7 @@ export function ProductPurchasePanel({ producto, onAdded, initialVariantSku }: {
           </p>
         )}
 
+        {addonOffer && <p className="mb-3 rounded-lg border border-neon/25 bg-neon/10 p-3 text-sm text-neon font-semibold">{addonApplied ? '✓ 20% de descuento por tu especial navideño' : 'Llévalo con un especial navideño y obtén 20% de descuento en el checkout.'}</p>}
         {/* Price display & comparison */}
         <div className="flex items-center justify-between mb-5 bg-white/[0.02] p-3.5 rounded-xl border border-white/5">
           <div>
