@@ -4,6 +4,7 @@ import Script from 'next/script';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useEffect } from 'react';
 import { trackPageView } from '@/lib/analytics/client';
+import { captureStorefrontAttribution } from '@/lib/analytics/attribution';
 
 /**
  * Meta Pixel + GA4. Los IDs se configuran desde /admin/integraciones (no
@@ -17,6 +18,7 @@ export function AnalyticsScripts({ metaPixelId, ga4Id }: { metaPixelId?: string 
   const routeUrl = `${pathname}${searchParams.size ? `?${searchParams.toString()}` : ''}`;
 
   useEffect(() => {
+    captureStorefrontAttribution();
     window.__lmvAnalytics = window.__lmvAnalytics || {};
     if (!window.__lmvAnalytics.initialPageViewSent) return;
     if (window.__lmvAnalytics.lastPageViewUrl === routeUrl) return;

@@ -30,7 +30,9 @@ test('Purchase exige pago verificado por backend y conserva event id estable', (
   const page = read('src/app/pedido/[id]/page.tsx');
   const client = read('src/lib/analytics/client.ts');
   assert.match(page, /pedido\.estado === 'Pagado' && pedido\.payment_status === 'paid'/);
-  assert.doesNotMatch(page, /status === 'success'/);
+  // The return URL may trigger a payment-status refresh, never Purchase itself.
+  assert.match(page, /\{esExito && <PurchaseTracking/);
+  assert.doesNotMatch(page, /status === 'success'\s*&&\s*<PurchaseTracking/);
   assert.match(client, /const eventId = `purchase_\$\{orderId\}`/);
 });
 
