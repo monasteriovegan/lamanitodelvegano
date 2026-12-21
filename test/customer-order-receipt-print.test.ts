@@ -26,16 +26,15 @@ test('customer receipt is a dedicated A4 print without internal production data'
   assert.doesNotMatch(receipt, /USO INTERNO/i);
 });
 
-test('admin order detail clearly separates production and customer receipt actions', () => {
+test('admin order detail uses the consolidated production and dispatch actions', () => {
   const page = read('src/app/admin/pedidos/[id]/page.tsx');
-  const kitchen = read('src/app/admin/pedidos/[id]/KitchenPrintButton.tsx');
-  const receipt = existsSync(join(root, receiptPath)) ? read(receiptPath) : '';
-
-  assert.match(page, /ClientReceiptPrintButton/);
-  assert.match(page, /<KitchenPrintButton order=\{order\} \/>/);
-  assert.match(page, /<ClientReceiptPrintButton order=\{order\} \/>/);
-  assert.match(kitchen, /Orden de producción/);
-  assert.match(receipt, /🧾 Comprobante \/ detalle del pedido/);
+  const actions = read('src/app/admin/pedidos/OrderPrintActions.tsx');
+  const document = read('src/lib/orders/order-print.ts');
+  assert.match(page, /<OrderPrintActions orders=/);
+  assert.match(actions, /Imprimir producción/);
+  assert.match(actions, /Imprimir despacho/);
+  assert.match(document, /Orden de producción/);
+  assert.match(document, /Orden de despacho/);
 });
 
 test('legacy ambiguous print card is hidden once dedicated print actions exist', () => {

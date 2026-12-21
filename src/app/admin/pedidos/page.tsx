@@ -3,6 +3,8 @@ import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/supabase/require-role';
 import type { OperationalStatus } from '@/types/domain';
 import { OrderRepository } from '@/lib/repositories/orders-repository';
+import { toPrintOrder } from '@/lib/orders/order-print';
+import OrderPrintActions from './OrderPrintActions';
 import {
   chileTodayYmd,
   compareDeliveryDates,
@@ -145,6 +147,7 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
     if (!buscarLower) return true;
     const numMatch = (o.order_number || o.id || '').toLowerCase().includes(buscarLower);
     const nameMatch = (o.customer_name || '').toLowerCase().includes(buscarLower);
+    const instagramMatch = Boolean(o.instagram_username && String(o.instagram_username).toLowerCase().replace(/^@/, '').includes(buscarLower.replace(/^@/, '')));
     const emailMatch = (o.customer_email || '').toLowerCase().includes(buscarLower);
     const phoneMatch = (o.customer_phone || '').toLowerCase().includes(buscarLower);
     const zoneMatch = (o.shipping_zone_name || '').toLowerCase().includes(buscarLower);
@@ -152,11 +155,14 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
       || channelInfo(o.source).label.toLowerCase().includes(buscarLower);
     const paymentMatch = String(o.payment_method || '').toLowerCase().includes(buscarLower)
       || paymentMethodLabel(o.payment_method).toLowerCase().includes(buscarLower);
-    return numMatch || nameMatch || emailMatch || phoneMatch || zoneMatch || channelMatch || paymentMatch;
+    return numMatch || nameMatch || instagramMatch || emailMatch || phoneMatch || zoneMatch || channelMatch || paymentMatch;
   });
   const orders = ordenar === 'entrega-asc'
     ? [...filteredOrders].sort(compareDeliveryDates)
     : filteredOrders;
+  const dayOrders = entrega && entrega !== 'sin-fecha'
+    ? allOrders.filter((order) => normalizeDeliveryDate(order.delivery_date) === entrega && ['pending', 'confirmed', 'processing'].includes(order.status)).map(toPrintOrder)
+    : [];
 
   const fmtCLP = (val: number) => `$${val.toLocaleString('es-CL')}`;
   const hasFilters = Boolean(buscar || (status && status !== 'todos') || entrega || ordenar);
@@ -244,7 +250,7 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
       </div>
 
       <form method="GET" action="/admin/pedidos" className="flex flex-wrap gap-2.5 mb-6">
-        <input name="buscar" defaultValue={buscar} placeholder="Buscar por cliente, N° pedido, teléfono, canal o medio de pago..." className="flex-1 min-w-[260px] bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-neon" />
+        <input name="buscar" defaultValue={buscar} placeholder="Buscar por cliente, @Instagram, N° pedido, teléfono o canal..." className="flex-1 min-w-[260px] bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-neon" />
         <select name="ordenar" defaultValue={ordenar} className="bg-[#07100d] border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-neon">
           <option value="">Más recientes</option>
           <option value="entrega-asc">Entrega más próxima</option>
@@ -257,6 +263,12 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
         {hasFilters && <Link href="/admin/pedidos" className="border border-white/10 hover:border-white/20 text-muted px-4 py-2 rounded-lg text-sm flex items-center hover:text-white transition-colors">Limpiar filtros</Link>}
       </form>
 
+      <div className="mb-6">
+        {entrega && entrega !== 'sin-fecha' ? <>
+          <OrderPrintActions orders={dayOrders} batch />
+          <p className="mt-2 text-xs text-white/55">Se incluyen los {dayOrders.length} pedidos activos de la jornada seleccionada, sin importar los filtros de búsqueda o estado.</p>
+        </> : <p className="rounded-xl border border-white/10 p-3 text-sm text-white/60">Selecciona una jornada de entrega para imprimir producción y despacho en conjunto.</p>}
+      </div>
       <div className="hidden md:block bg-white/[0.02] border border-[rgba(0,255,179,0.12)] rounded-xl overflow-x-auto mb-6">
         <table className="w-full min-w-[1100px] text-left border-collapse">
           <thead>
@@ -282,7 +294,7 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
               return (
                 <tr key={o.id} className="group hover:bg-white/[0.03] transition-colors">
                   <td className="px-3 py-3"><Link href={`/admin/pedidos/${o.id}`} className="font-mono text-xs text-neon font-semibold hover:text-white transition-colors">{o.order_number || `MAN-${o.id.substring(0, 8)}`}</Link></td>
-                  <td className="px-3 py-3"><div className="font-semibold text-white text-sm">{o.customer_name || 'Sin nombre'}</div><div className="text-xs text-muted">{o.customer_email || o.customer_phone || ''}</div></td>
+                  <td className="px-3 py-3"><div className="font-semibold text-white text-sm">{o.customer_name || 'Sin nombre'}</div>{o.instagram_username && <div className="text-xs text-fuchsia-300">{o.instagram_username}</div>}<div className="text-xs text-muted">{o.customer_email || o.customer_phone || ''}</div></td>
                   <td className="px-3 py-3"><div className="flex flex-col items-start gap-1"><span className={`inline-flex text-[10px] font-mono font-bold px-2.5 py-1 rounded-full border ${payment.className}`}>Pago: {payment.label}</span><span className="text-[10px] font-semibold text-white/70">Medio: {paymentMethodLabel(o.payment_method)}</span></div></td>
                   <td className="px-3 py-3"><span className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-full border ${channel.className}`}><span aria-hidden="true">{channel.icon}</span>{channel.label}</span></td>
                   <td className="px-3 py-3 text-xs">
@@ -323,7 +335,7 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
                 <div className="flex items-center gap-2 flex-wrap"><span className="font-mono font-bold text-neon text-sm">{o.order_number || `MAN-${o.id.substring(0, 8)}`}</span><span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${channel.className}`}><span aria-hidden="true">{channel.icon}</span>{channel.label}</span></div>
                 <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full font-semibold border" style={{ backgroundColor: colorStyle.bg, color: colorStyle.text, borderColor: colorStyle.border }}>{STATUS_LABELS[opStatus] || opStatus}</span>
               </div>
-              <div><div className="font-semibold text-white text-sm">{o.customer_name || 'Sin nombre'}</div><div className="text-xs text-muted">{[o.customer_email, o.customer_phone].filter(Boolean).join(' · ')}</div></div>
+              <div><div className="font-semibold text-white text-sm">{o.customer_name || 'Sin nombre'}</div>{o.instagram_username && <div className="text-xs text-fuchsia-300">{o.instagram_username}</div>}<div className="text-xs text-muted">{[o.customer_email, o.customer_phone].filter(Boolean).join(' · ')}</div></div>
               <div className={`rounded-lg border px-3 py-2 text-xs font-bold ${o.delivery_date || isPickup(o) ? 'border-neon/20 bg-neon/[0.06] text-white' : 'border-amber-400/25 bg-amber-400/10 text-amber-200'}`}>
                 {isPickup(o) ? '🌱 Retiro: lugar y horario por coordinar' : o.delivery_date ? `📅 Entrega: ${formatDeliveryDateLong(o.delivery_date)}` : '⚠️ Fecha de entrega pendiente'}
               </div>

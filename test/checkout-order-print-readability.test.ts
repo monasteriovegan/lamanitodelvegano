@@ -17,10 +17,12 @@ test('checkout makes the optional customer note explicit and persists it with th
   assert.match(checkoutRoute, /notas:\s*body\.notas\?\.trim\(\)\s*\|\|\s*null/);
 });
 
-test('order detail promotes the dedicated kitchen print action', () => {
+test('order detail promotes the dedicated production and dispatch print actions', () => {
   const detail = read('src/app/admin/pedidos/[id]/page.tsx');
-  assert.match(detail, /KitchenPrintButton/);
-  assert.match(detail, /order=\{order\}/);
+  assert.match(detail, /OrderPrintActions/);
+  const actions = read('src/app/admin/pedidos/OrderPrintActions.tsx');
+  assert.match(actions, /Imprimir producción/);
+  assert.match(actions, /Imprimir despacho/);
 });
 
 test('printed order is kitchen-first, A4-safe and visually prioritizes production details', () => {

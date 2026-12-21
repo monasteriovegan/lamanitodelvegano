@@ -40,6 +40,7 @@ const TO_LEGACY: Record<OperationalStatus, string> = {
 
 export type AdminOrder = Order & {
   numeric_id: number;
+  instagram_username?: string | null;
   legacy_status: string;
   cliente: JsonRecord;
   items: JsonRecord[];
@@ -198,6 +199,24 @@ export class OrderRepository {
     this.capabilities = capabilities;
   }
 
+  private async attachInstagramUsernames(orders: AdminOrder[]): Promise<AdminOrder[]> {
+    const ids = [...new Set(orders.filter((order) => order.source === 'instagram' && order.customer_id).map((order) => String(order.customer_id)))];
+    const usernames = new Map<string, string>();
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const { data, error } = await this.db.from('omnichannel_contacts')
+        .select('id,channel,display_name,metadata').in('id', ids.slice(offset, offset + 100));
+      if (error) {
+        console.error('No se pudieron consultar los usuarios de Instagram de los pedidos.', error.message);
+        continue;
+      }
+      for (const contact of data || []) {
+        const raw = String(contact.metadata?.instagram_username || (contact.channel === 'instagram' && String(contact.display_name || '').startsWith('@') ? contact.display_name : '') || '').trim().replace(/^@/, '');
+        if (/^[a-zA-Z0-9._]{1,30}$/.test(raw)) usernames.set(String(contact.id), '@' + raw);
+      }
+    }
+    return orders.map((order) => ({ ...order, instagram_username: order.source === 'instagram' ? usernames.get(String(order.customer_id)) || null : null }));
+  }
+
   async list(filters: OrderListFilters = {}): Promise<AdminOrder[]> {
     const { data, error } = await this.db.from('pedidos').select('*');
     if (error) throw error;
@@ -212,7 +231,7 @@ export class OrderRepository {
       orders = orders.filter((order) => new Date(order.created_at).getTime() >= start);
     }
     orders.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-    return filters.limit ? orders.slice(0, filters.limit) : orders;
+    return this.attachInstagramUsernames(filters.limit ? orders.slice(0, filters.limit) : orders);
   }
 
   async getById(id: string | number): Promise<AdminOrder | null> {
@@ -241,7 +260,7 @@ export class OrderRepository {
         created_at: String(item.created_at),
       }));
     }
-    return order;
+    return (await this.attachInstagramUsernames([order]))[0] || order;
   }
 
   async update(

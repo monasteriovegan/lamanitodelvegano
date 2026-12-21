@@ -4,9 +4,9 @@ import { requireRole } from '@/lib/supabase/require-role';
 import OrderActions from './OrderActions';
 import OrderEditForm from './OrderEditForm';
 import DeleteOrderButton from './DeleteOrderButton';
-import KitchenPrintButton from './KitchenPrintButton';
-import ClientReceiptPrintButton from './ClientReceiptPrintButton';
+import OrderPrintActions from '../OrderPrintActions';
 import OrderPortableActions from './OrderPortableActions';
+import { toPrintOrder } from '@/lib/orders/order-print';
 import { OrderRepository } from '@/lib/repositories/orders-repository';
 import { formatDeliveryDateLong } from '@/lib/orders/delivery-date';
 
@@ -89,7 +89,7 @@ export default async function AdminPedidoDetailPage({ params }: PageProps) {
           <div className="bg-white/[0.02] border border-[rgba(0,255,179,0.12)] rounded-2xl p-5">
             <h2 className="text-xs font-display font-bold text-neon uppercase tracking-widest mb-4">👤 Datos del Cliente</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-              <div><p className="text-xs text-muted uppercase font-semibold">Nombre Completo</p><p className="text-white font-medium mt-0.5">{order.customer_name || 'Sin nombre registrado'}</p></div>
+              <div><p className="text-xs text-muted uppercase font-semibold">Nombre Completo</p><p className="text-white font-medium mt-0.5">{order.customer_name || 'Sin nombre registrado'}</p>{order.instagram_username && <p className="text-fuchsia-300 text-sm">{order.instagram_username}</p>}</div>
               <div><p className="text-xs text-muted uppercase font-semibold">Correo Electrónico</p><p className="text-white font-medium mt-0.5">{order.customer_email || '—'}</p></div>
               <div><p className="text-xs text-muted uppercase font-semibold">Teléfono</p><p className="text-white font-medium mt-0.5">{order.customer_phone || '—'}</p></div>
               <div><p className="text-xs text-muted uppercase font-semibold">Dirección & Zona</p><p className="text-white font-medium mt-0.5">{[address?.direccion || address?.address_line1, order.shipping_zone_name].filter(Boolean).join(', ') || 'Retiro en Taller'}</p></div>
@@ -141,15 +141,14 @@ export default async function AdminPedidoDetailPage({ params }: PageProps) {
         </div>
 
         <div className="flex flex-col gap-4">
-          <KitchenPrintButton order={order} />
-          <ClientReceiptPrintButton order={order} />
+          <OrderPrintActions orders={[toPrintOrder(order)]} />
           <OrderPortableActions order={order} />
 
           <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-[10px] font-display font-bold uppercase tracking-[2.5px] text-white/50">Historial de impresiones</p>
-                <p className="mt-1 text-xs text-white/55">Cuenta cualquier impresión de producción o comprobante.</p>
+                <p className="mt-1 text-xs text-white/55">Cuenta las solicitudes de impresión del pedido.</p>
               </div>
               <span className="shrink-0 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-mono text-white/65">
                 {printCount > 0 ? `${printCount} imp.` : 'Sin imprimir'}

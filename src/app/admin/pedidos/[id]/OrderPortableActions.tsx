@@ -6,10 +6,6 @@ type OrderPortableActionsProps = {
   order: any;
 };
 
-function money(value: unknown) {
-  return `$${Number(value || 0).toLocaleString('es-CL')}`;
-}
-
 function orderNumber(order: any) {
   return String(order.order_number || `MAN-${String(order.id || '').slice(0, 8)}`);
 }
@@ -68,7 +64,7 @@ export function buildPortableOrderText(order: any) {
   const itemText = items.flatMap((item: any) => [...itemLines(item), '']).join('\n').trim();
 
   return [
-    'LA MANITO DEL VEGANO · ORDEN DE PRODUCCIÓN',
+    'LA MANITO DEL VEGANO · RESUMEN DEL PEDIDO',
     `PEDIDO ${orderNumber(order)}`,
     '----------------------------------------',
     `Entrega: ${deliveryLabel(order.delivery_date)}`,
@@ -77,6 +73,7 @@ export function buildPortableOrderText(order: any) {
     '',
     'CLIENTE',
     `Nombre: ${String(order.customer_name || 'Sin nombre')}`,
+    order.instagram_username ? `Instagram: ${String(order.instagram_username)}` : '',
     `Teléfono: ${String(order.customer_phone || '—')}`,
     `Dirección: ${addressLabel(order)}`,
     '',
@@ -84,11 +81,6 @@ export function buildPortableOrderText(order: any) {
     itemText || 'Sin ítems registrados.',
     order.notes ? `\nNOTA CLIENTE\n${String(order.notes)}` : '',
     order.admin_notes ? `\nNOTA INTERNA · EQUIPO\n${String(order.admin_notes)}` : '',
-    '',
-    `Productos: ${money(order.subtotal || Number(order.total || 0) - Number(order.shipping_amount || 0))}`,
-    Number(order.shipping_amount || 0) > 0 ? `Envío: ${money(order.shipping_amount)}` : '',
-    Number(order.discount_amount || 0) > 0 ? `Descuento: -${money(order.discount_amount)}` : '',
-    `TOTAL: ${money(order.total)}`,
     '',
     'Documento de respaldo para uso interno. No depende de la impresora ni publica datos en internet.',
   ].filter((line) => line !== '').join('\n');
