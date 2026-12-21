@@ -14,6 +14,7 @@ export async function POST(req: NextRequest) {
     const db = createSupabaseServiceClient();
     const result = await createPaymentLink(db, {
       pedidoId,
+      route: 'web_checkout',
       provider: 'mercadopago',
       origin: req.headers.get('origin'),
     });

@@ -54,17 +54,17 @@ async function existingMercadoPagoPreference(token: string, externalToken: strin
   return body?.init_point ? String(body.init_point) : null;
 }
 
-async function recordPaymentLinkIfUnknown(db: SupabaseClient, pedidoId: number) {
-  const { error } = await db.from('pedidos')
-    .update({ payment_channel: 'payment_link' })
-    .eq('id', pedidoId)
-    .is('payment_channel', null);
+async function recordPaymentRoute(db: SupabaseClient, pedidoId: number, route: 'payment_link' | 'web_checkout') {
+  const query = db.from('pedidos').update({ payment_channel: route }).eq('id', pedidoId);
+  const { error } = route === 'payment_link'
+    ? await query.or('payment_channel.is.null,payment_channel.eq.web_checkout')
+    : await query.is('payment_channel', null);
   if (error) throw error;
 }
 
 export async function createPaymentLink(
   db: SupabaseClient,
-  input: { pedidoId: string | number; provider: PaymentProvider; origin?: string | null },
+  input: { pedidoId: string | number; provider: PaymentProvider; origin?: string | null; route?: 'payment_link' | 'web_checkout' },
 ) {
   assertExternalSideEffectsAllowed('payment');
   const pedido = await loadOrder(db, input.pedidoId);
@@ -81,7 +81,7 @@ export async function createPaymentLink(
 
     const existingUrl = await existingMercadoPagoPreference(token, pedido.external_token);
     if (existingUrl) {
-      await recordPaymentLinkIfUnknown(db, pedido.id);
+      await recordPaymentRoute(db, pedido.id, input.route || 'payment_link');
       return { provider: input.provider, url: existingUrl, reused: true };
     }
 
@@ -124,7 +124,7 @@ export async function createPaymentLink(
       .eq('id', pedido.id)
       .neq('payment_status', 'paid');
     if (tokenError) throw tokenError;
-    await recordPaymentLinkIfUnknown(db, pedido.id);
+    await recordPaymentRoute(db, pedido.id, input.route || 'payment_link');
 
     return { provider: input.provider, url: String(body.init_point), reused: false };
   }
