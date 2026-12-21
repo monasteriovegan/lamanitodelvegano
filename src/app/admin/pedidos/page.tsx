@@ -1,3 +1,4 @@
+import { paymentChannelLabel } from '@/lib/orders/payment-channel';
 import Link from 'next/link';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/supabase/require-role';
@@ -154,7 +155,8 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
     const channelMatch = String(o.source || '').toLowerCase().includes(buscarLower)
       || channelInfo(o.source).label.toLowerCase().includes(buscarLower);
     const paymentMatch = String(o.payment_method || '').toLowerCase().includes(buscarLower)
-      || paymentMethodLabel(o.payment_method).toLowerCase().includes(buscarLower);
+      || paymentMethodLabel(o.payment_method).toLowerCase().includes(buscarLower)
+      || paymentChannelLabel(o.payment_channel).toLowerCase().includes(buscarLower);
     return numMatch || nameMatch || instagramMatch || emailMatch || phoneMatch || zoneMatch || channelMatch || paymentMatch;
   });
   const orders = ordenar === 'entrega-asc'
@@ -295,7 +297,7 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
                 <tr key={o.id} className="group hover:bg-white/[0.03] transition-colors">
                   <td className="px-3 py-3"><Link href={`/admin/pedidos/${o.id}`} className="font-mono text-xs text-neon font-semibold hover:text-white transition-colors">{o.order_number || `MAN-${o.id.substring(0, 8)}`}</Link></td>
                   <td className="px-3 py-3"><div className="font-semibold text-white text-sm">{o.customer_name || 'Sin nombre'}</div>{o.instagram_username && <div className="text-xs text-fuchsia-300">{o.instagram_username}</div>}<div className="text-xs text-muted">{o.customer_email || o.customer_phone || ''}</div></td>
-                  <td className="px-3 py-3"><div className="flex flex-col items-start gap-1"><span className={`inline-flex text-[10px] font-mono font-bold px-2.5 py-1 rounded-full border ${payment.className}`}>Pago: {payment.label}</span><span className="text-[10px] font-semibold text-white/70">Medio: {paymentMethodLabel(o.payment_method)}</span></div></td>
+                  <td className="px-3 py-3"><div className="flex flex-col items-start gap-1"><span className={`inline-flex text-[10px] font-mono font-bold px-2.5 py-1 rounded-full border ${payment.className}`}>Pago: {payment.label}</span><span className="text-[10px] font-semibold text-white/70">Medio: {paymentMethodLabel(o.payment_method)}</span><span className="text-[10px] text-sky-300">{paymentChannelLabel(o.payment_channel)}</span></div></td>
                   <td className="px-3 py-3"><span className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-full border ${channel.className}`}><span aria-hidden="true">{channel.icon}</span>{channel.label}</span></td>
                   <td className="px-3 py-3 text-xs">
                     {isPickup(o)
@@ -339,7 +341,7 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
               <div className={`rounded-lg border px-3 py-2 text-xs font-bold ${o.delivery_date || isPickup(o) ? 'border-neon/20 bg-neon/[0.06] text-white' : 'border-amber-400/25 bg-amber-400/10 text-amber-200'}`}>
                 {isPickup(o) ? '🌱 Retiro: lugar y horario por coordinar' : o.delivery_date ? `📅 Entrega: ${formatDeliveryDateLong(o.delivery_date)}` : '⚠️ Fecha de entrega pendiente'}
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-col items-start gap-1"><span className={`inline-flex text-[10px] font-mono font-bold px-2.5 py-1 rounded-full border ${payment.className}`}>Pago: {payment.label}</span><span className="text-[10px] font-semibold text-white/70">Medio: {paymentMethodLabel(o.payment_method)}</span></div>{o.print_count > 0 && <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">✓ {o.print_count > 1 ? `Reimpreso (${o.print_count})` : 'Impreso'}</span>}</div>
+              <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-col items-start gap-1"><span className={`inline-flex text-[10px] font-mono font-bold px-2.5 py-1 rounded-full border ${payment.className}`}>Pago: {payment.label}</span><span className="text-[10px] font-semibold text-white/70">Medio: {paymentMethodLabel(o.payment_method)}</span><span className="text-[10px] text-sky-300">{paymentChannelLabel(o.payment_channel)}</span></div>{o.print_count > 0 && <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">✓ {o.print_count > 1 ? `Reimpreso (${o.print_count})` : 'Impreso'}</span>}</div>
               <div className="flex items-center justify-between pt-2 border-t border-white/5"><span className="font-bold text-white text-base font-display">{fmtCLP(o.total || 0)}</span><Link href={`/admin/pedidos/${o.id}`} className="bg-white/5 hover:bg-neon hover:text-[#020705] border border-white/10 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white transition-all">Gestionar →</Link></div>
               {isTransferPending && <div className="text-[11px] bg-purple-500/10 text-purple-300 border border-purple-500/20 px-3 py-1.5 rounded-lg">🏦 Pago por transferencia pendiente de verificación</div>}
             </div>

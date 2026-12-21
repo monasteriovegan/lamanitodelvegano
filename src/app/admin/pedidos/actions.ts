@@ -324,3 +324,17 @@ export async function crearPedidoManual(payload: AdminOrderPayload) {
   revalidatePath('/admin');
   return { ok: true, orderId: order.numeric_id };
 }
+
+export async function guardarViaPagoPedido(id: number, channel: string | null) {
+  const admin = await requireRole(['admin', 'soporte']);
+  if (!Number.isInteger(id) || id <= 0) throw new Error('Pedido inválido.');
+  const allowed = new Set(['payment_link','web_checkout','bank_transfer','cash','other']);
+  if (channel !== null && !allowed.has(channel)) throw new Error('Vía de pago inválida.');
+  const db = createSupabaseServiceClient();
+  const { error } = await db.rpc('admin_set_payment_channel_v1', {
+    p_id: id, p_channel: channel, p_actor: admin.email || admin.id || 'admin',
+  });
+  if (error) throw new Error('No se pudo guardar la vía de pago.');
+  revalidatePath('/admin/pedidos');
+  revalidatePath('/admin/pedidos/' + id);
+}

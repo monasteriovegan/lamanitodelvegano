@@ -3,6 +3,8 @@ import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/supabase/require-role';
 import OrderActions from './OrderActions';
 import OrderEditForm from './OrderEditForm';
+import PaymentChannelEditor from './PaymentChannelEditor';
+import { paymentChannelLabel } from '@/lib/orders/payment-channel';
 import DeleteOrderButton from './DeleteOrderButton';
 import OrderPrintActions from '../OrderPrintActions';
 import OrderPortableActions from './OrderPortableActions';
@@ -76,6 +78,7 @@ export default async function AdminPedidoDetailPage({ params }: PageProps) {
             <span className="text-xs font-mono px-3 py-1 rounded-full bg-sky-500/10 border border-sky-500/30 text-sky-200 font-semibold">Medio: {paymentMethodLabel(order.payment_method)}</span>
           </div>
         </div>
+        <PaymentChannelEditor id={order.numeric_id} value={order.payment_channel} />
         <div className={`mt-4 rounded-2xl border px-5 py-4 ${order.delivery_date ? 'border-neon/35 bg-neon/[0.08] shadow-[0_0_24px_rgba(0,255,179,0.06)]' : 'border-amber-400/35 bg-amber-400/10'}`}>
           <p className={`text-[10px] font-display font-bold uppercase tracking-[2.5px] ${order.delivery_date ? 'text-neon' : 'text-amber-300'}`}>Fecha crítica de producción</p>
           <p className={`mt-1 text-lg sm:text-xl font-bold ${order.delivery_date ? 'text-white' : 'text-amber-200'}`}>
