@@ -319,6 +319,7 @@ export async function POST(req: NextRequest) {
     .from('pedidos')
     .update({
       fecha_entrega: needsDeliveryDetails ? fechaEntrega : null,
+      payment_channel: paymentMethod === 'mercadopago' || paymentMethod === 'flow' ? 'web_checkout' : null,
       notas: body.notas?.trim() || null,
       comuna: needsDeliveryDetails ? comuna : null,
       direccion: needsDeliveryDetails ? body.cliente.direccion : null,

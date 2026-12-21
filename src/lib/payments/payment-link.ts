@@ -54,6 +54,14 @@ async function existingMercadoPagoPreference(token: string, externalToken: strin
   return body?.init_point ? String(body.init_point) : null;
 }
 
+async function recordPaymentLinkIfUnknown(db: SupabaseClient, pedidoId: number) {
+  const { error } = await db.from('pedidos')
+    .update({ payment_channel: 'payment_link' })
+    .eq('id', pedidoId)
+    .is('payment_channel', null);
+  if (error) throw error;
+}
+
 export async function createPaymentLink(
   db: SupabaseClient,
   input: { pedidoId: string | number; provider: PaymentProvider; origin?: string | null },
@@ -72,7 +80,10 @@ export async function createPaymentLink(
     if (!token) throw new Error('mercadopago_not_configured');
 
     const existingUrl = await existingMercadoPagoPreference(token, pedido.external_token);
-    if (existingUrl) return { provider: input.provider, url: existingUrl, reused: true };
+    if (existingUrl) {
+      await recordPaymentLinkIfUnknown(db, pedido.id);
+      return { provider: input.provider, url: existingUrl, reused: true };
+    }
 
     // El proveedor cobra exactamente el total canónico persistido por servidor.
     // No reconstruimos el monto desde líneas porque despacho/cupones/fidelidad ya
@@ -113,6 +124,7 @@ export async function createPaymentLink(
       .eq('id', pedido.id)
       .neq('payment_status', 'paid');
     if (tokenError) throw tokenError;
+    await recordPaymentLinkIfUnknown(db, pedido.id);
 
     return { provider: input.provider, url: String(body.init_point), reused: false };
   }
