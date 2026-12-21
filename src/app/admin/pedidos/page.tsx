@@ -113,6 +113,13 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
   const today = chileTodayYmd();
 
   const supabase = createSupabaseServiceClient();
+  const reconciliation = admin.rol === 'admin' || admin.rol === 'soporte'
+    ? await supabase.from('payment_reconciliation_queue')
+      .select('id,amount,payer_name,notes,linked_conversation_id,observed_at')
+      .eq('business_unit_id', 'f3b57ce7-0796-40e5-94f1-07cb2b48ba85')
+      .eq('status', 'unmatched').order('observed_at', { ascending: false }).limit(100)
+    : { data: [], error: null };
+  if (reconciliation.error) console.error('payment_reconciliation_list_failed', reconciliation.error.message);
   const orderRepository = new OrderRepository(supabase);
   const allOrders = await orderRepository.list();
   const isClosed = (order: any) => ['cancelled', 'delivered'].includes(String(order.status || '').toLowerCase());
@@ -171,6 +178,15 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
 
   return (
     <div className="max-w-[1200px] w-full">
+      {!!reconciliation.data?.length && <section className="mb-6 rounded-xl border border-amber-400/30 bg-amber-400/5 p-4">
+        <h2 className="text-lg font-bold text-amber-200">Pagos por conciliar ({reconciliation.data.length})</h2>
+        <p className="text-xs text-white/65 mt-1">Comprobantes sin pedido vinculado. Verificar el abono y los detalles antes de registrar la venta.</p>
+        <div className="mt-3 space-y-2">{reconciliation.data.map(row => <div key={row.id} className="rounded-lg border border-white/10 p-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-white">{row.payer_name || 'Sin nombre'} · ${Number(row.amount).toLocaleString('es-CL')}</strong>
+          {row.linked_conversation_id && <Link className="text-neon underline" href={`/admin/conversaciones?conversationId=${encodeURIComponent(row.linked_conversation_id)}`}>Abrir conversación</Link>}</div>
+          <p className="text-white/70 mt-1">{row.notes}</p>
+        </div>)}</div>
+      </section>}
       <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
         <div>
           <p className="text-[11px] tracking-[4px] text-neon uppercase font-display mb-1">✦ Gestión Comercial & Logística</p>
