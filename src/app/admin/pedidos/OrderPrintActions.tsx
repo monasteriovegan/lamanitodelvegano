@@ -6,7 +6,7 @@ import { buildOrderPrintDocument, type PrintOrder } from '@/lib/orders/order-pri
 export default function OrderPrintActions({ orders, batch = false }: { orders: PrintOrder[]; batch?: boolean }) {
   const [message, setMessage] = useState('');
 
-  function print(kind: 'production' | 'dispatch') {
+  function print(kind: 'production' | 'dispatch' | 'combined') {
     if (!orders.length) return;
     const sheet = window.open('', '_blank', 'width=900,height=1000');
     if (!sheet) {
@@ -32,8 +32,9 @@ export default function OrderPrintActions({ orders, batch = false }: { orders: P
   return (
     <section className="rounded-2xl border border-neon/25 bg-neon/[0.05] p-4">
       <h2 className="font-display font-bold text-white">{batch ? 'Imprimir jornada' : 'Hojas del pedido'}</h2>
-      <p className="mt-1 text-xs text-white/60">Dos hojas para el equipo, sin valores monetarios.</p>
+      <p className="mt-1 text-xs text-white/60">Producción y despacho en una hoja A4 por pedido, con línea para recortar. Sin valores monetarios.</p>
       <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" disabled={!orders.length} onClick={() => print('combined')} className="rounded-lg bg-neon px-4 py-2 text-sm font-bold text-[#020705] disabled:opacity-40">Imprimir ambas en una hoja</button>
         <button type="button" disabled={!orders.length} onClick={() => print('production')} className="rounded-lg bg-neon px-4 py-2 text-sm font-bold text-[#020705] disabled:opacity-40">Imprimir producción</button>
         <button type="button" disabled={!orders.length} onClick={() => print('dispatch')} className="rounded-lg border border-neon/40 px-4 py-2 text-sm font-bold text-neon disabled:opacity-40">Imprimir despacho</button>
       </div>

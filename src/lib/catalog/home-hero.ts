@@ -27,7 +27,7 @@ const CATALOG_HERO: HomeHeroView = {
   badge: '🌿 Taller Plant Based',
   title: 'Comida vegana que',
   titleAccent: 'enamora',
-  description: 'Elaboramos con amor y conciencia. Solo pedidos · Santiago y Pucón · Delivery a todo Santiago',
+  description: 'Elaboramos con amor y conciencia. Solo pedidos · Santiago y Pucón · Retiro o envío por aplicación',
   imageUrl: null,
   imageAlt: 'La Manito del Vegano',
   href: '/#catalogo',

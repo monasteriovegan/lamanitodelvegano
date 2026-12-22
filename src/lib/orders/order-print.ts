@@ -16,6 +16,7 @@ export type PrintOrder = {
   phone: string;
   address: string;
   zone: string;
+  fulfillment?: string;
   paymentStatus: string;
   notes: string;
   items: PrintItem[];
@@ -39,6 +40,7 @@ export function toPrintOrder(order: any): PrintOrder {
     phone: clean(order.customer_phone),
     address: [address?.direccion || address?.address_line1, address?.comuna || order.comuna].filter(Boolean).join(', '),
     zone: clean(order.shipping_zone_name),
+    fulfillment: clean(order.fulfillment_method),
     paymentStatus: clean(order.payment_status),
     notes: clean(order.notes),
     items: items.map((item: any) => ({
@@ -66,7 +68,36 @@ function itemList(items: PrintItem[]) {
   return items.map((item) => `<li><strong>${escape(item.quantity)} × ${escape(item.name)}</strong>${item.review ? ' <b>REVISAR</b>' : ''}${itemDetail(item) ? `<small>${itemDetail(item)}</small>` : ''}</li>`).join('');
 }
 
-export function buildOrderPrintDocument(orders: PrintOrder[], kind: 'production' | 'dispatch'): string {
+export function buildOrderPrintDocument(orders: PrintOrder[], kind: 'production' | 'dispatch' | 'combined'): string {
+  if (kind === 'combined') {
+    const sheets = orders.map(order => {
+      const method = order.fulfillment === 'pickup' ? 'Retiro en punto acordado'
+        : order.fulfillment === 'app_delivery' ? 'Envío por aplicación' : order.zone || 'Por coordinar';
+      return `<main class="sheet">
+        <section class="half production"><header><b>PRODUCCIÓN</b><span>${escape(order.number)}</span></header>
+          <p>${escape(dateLabel(order.date))}</p><ul>${itemList(order.items)}</ul>
+          ${order.notes ? `<p><b>Indicaciones:</b> ${escape(order.notes)}</p>` : ''}</section>
+        <div class="cut">✂ ─────────────────────── Recortar ───────────────────────</div>
+        <section class="half dispatch"><header><b>DESPACHO / RETIRO</b><span>${escape(order.number)}</span></header>
+          <p><b>Cliente:</b> ${escape(order.customer)}</p>
+          ${order.instagram ? `<p><b>Instagram:</b> ${escape(order.instagram)}</p>` : ''}
+          <p><b>Fecha:</b> ${escape(dateLabel(order.date))} · <b>Modalidad:</b> ${escape(method)}</p>
+          ${order.address ? `<p><b>Dirección:</b> ${escape(order.address)}</p>` : ''}
+          <p><b>Teléfono:</b> ${escape(order.phone || 'Sin teléfono')}</p>
+          <ul>${itemList(order.items)}</ul>
+          ${order.notes ? `<p><b>Indicaciones:</b> ${escape(order.notes)}</p>` : ''}
+          <p class="signature">Recibido / firma __________________________</p></section></main>`;
+    }).join('');
+    return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Producción y despacho</title>
+      <style>@page{size:A4 portrait;margin:8mm}*{box-sizing:border-box}body{margin:0;font:11pt/1.25 Arial,sans-serif;color:#111}
+      .sheet{break-after:page;display:flex;flex-direction:column;min-height:270mm}.sheet:last-child{break-after:auto}
+      .half{min-height:132mm;padding:3mm 2mm;overflow-wrap:anywhere}.production{flex:1}.dispatch{flex:1}
+      header{display:flex;justify-content:space-between;gap:6mm;border-bottom:1.5px solid #111;padding-bottom:2mm;font-size:14pt}
+      p{margin:2mm 0;white-space:pre-wrap}ul{margin:2mm 0;padding-left:6mm}li{margin:1mm 0;break-inside:avoid}small{display:block;font-size:9pt}
+      .cut{border-top:1px dashed #555;text-align:center;font-size:8pt;padding:1mm 0;white-space:nowrap;overflow:hidden}
+      .signature{margin-top:4mm}@media screen{body{max-width:194mm;margin:8mm auto}.sheet{margin-bottom:8mm;border:1px solid #bbb}}</style>
+      </head><body>${sheets}</body></html>`;
+  }
   const title = kind === 'production' ? 'Orden de producción' : 'Orden de despacho';
   let body: string;
   if (kind === 'production') {

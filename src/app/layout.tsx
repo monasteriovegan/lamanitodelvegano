@@ -14,7 +14,7 @@ export const metadata: Metadata = {
     template: '%s | La Manito Del Vegano',
   },
   description:
-    'Taller 100% plant-based en Santiago y Pucón. Empanadas veganas, pies artesanales y el primer manjar de semilla de cáñamo de Chile. Delivery a todo Santiago.',
+    'Taller 100% plant-based en Santiago y Pucón. Empanadas veganas, pies artesanales y el primer manjar de semilla de cáñamo de Chile. Retiro o envío por aplicación a coordinar.',
   keywords: ['comida vegana chile', 'empanadas veganas', 'manjar de cáñamo', 'pie vegano', 'delivery vegano santiago'],
   openGraph: {
     title: 'La Manito Del Vegano 🌱',

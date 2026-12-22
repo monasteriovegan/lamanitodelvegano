@@ -4,7 +4,7 @@ import { ChristmasHero } from '@/components/layout/ChristmasHero';
 import { CatalogoGrid } from '@/components/tienda/CatalogoGrid';
 import { CampaignFeaturedGrid } from '@/components/tienda/CampaignFeaturedGrid';
 import { PromoEspecial } from '@/components/tienda/PromoEspecial';
-import { getProductosActivos, getZonas, getAjustesPublicos } from '@/lib/data/catalogo';
+import { getProductosActivos, getAjustesPublicos } from '@/lib/data/catalogo';
 import { publicCatalogCategories } from '@/lib/catalog/public-categories';
 import { loadDefaultCatalogCampaign } from '@/lib/catalog/catalog-data';
 import { toPublicCatalogCampaign } from '@/lib/catalog/public-dto';
@@ -13,9 +13,8 @@ import { CYBER_TAG } from '@/lib/catalog/cyber-pricing';
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
-  const [productos, zonas, ajustes, cyber] = await Promise.all([
+  const [productos, ajustes, cyber] = await Promise.all([
     getProductosActivos(),
-    getZonas(),
     getAjustesPublicos(),
     loadDefaultCatalogCampaign(CYBER_TAG),
   ]);
@@ -87,29 +86,12 @@ export default async function HomePage() {
         <p className="sec font-display font-extrabold text-xl text-white px-4 pt-8 pb-3">📦 Info importante</p>
         <div className="infog">
           <div className="ic"><div className="ii">⏰</div><div className="it">Programa tu pedido</div><div className="id">Mínimo 3 días para tu pedido</div></div>
-          <div className="ic"><div className="ii">🚚</div><div className="it">Delivery a todo Santiago</div><div className="id">Todo Santiago y Pucón con tarifas fijas</div></div>
+          <div className="ic"><div className="ii">🚚</div><div className="it">Retiro y envío por aplicación</div><div className="id">Coordina el envío con la tienda</div></div>
           <div className="ic"><div className="ii">💳</div><div className="it">Pagos</div><div className="id">Transferencia o Mercado Pago</div></div>
           <div className="ic"><div className="ii">🌱</div><div className="it">Sin crueldad</div><div className="id">100% ingredientes vegetales</div></div>
         </div>
 
-        {zonas.length > 0 && (
-          <section className="px-4 mb-4">
-            <div className="bg-white/[0.04] border border-[rgba(0,255,179,0.15)] rounded-2xl p-4">
-              <h3 className="font-display font-bold text-base text-white mb-2.5">🚚 Zonas de despacho</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {zonas.map((z) => (
-                  <div key={z.id} className="bg-white/5 rounded-lg px-3 py-2 flex justify-between items-center border border-[rgba(0,255,179,0.08)]">
-                    <div>
-                      <p className="text-[11px] font-semibold text-texto">{z.nombre}</p>
-                      <p className="text-[9px] text-muted">{z.comunas}</p>
-                    </div>
-                    <span className="text-[13px] text-neon font-bold">${z.precio.toLocaleString('es-CL')}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </section>
-        )}
+
       </main>
     </SiteShell>
   );

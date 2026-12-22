@@ -57,7 +57,7 @@ export async function Hero() {
         </p>
 
         <div className="flex gap-[7px] justify-center flex-wrap mb-6">
-          {['🌱 100% Vegano', '✋ Artesanal', '📅 Programa tus pedidos', '🚚 Delivery a todo stgo'].map((tag) => (
+          {['🌱 100% Vegano', '✋ Artesanal', '📅 Programa tus pedidos', '📱 Retiro o envío por app'].map((tag) => (
             <span
               key={tag}
               className="htag bg-white/15 text-white px-3 py-[5px] rounded-full text-[11px] border border-white/20 backdrop-blur-sm"

@@ -217,7 +217,7 @@ export interface CheckoutRequest {
     campaignTag?: string;
     notas?: string | null;
   }[];
-  fulfillmentMethod?: 'delivery' | 'pickup';
+  fulfillmentMethod?: 'delivery' | 'pickup' | 'app_delivery';
   zonaId: string | null;
   cuponCode?: string | null;
   fechaDespachoIdx?: number;

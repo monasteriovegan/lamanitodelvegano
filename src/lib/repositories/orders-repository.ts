@@ -39,6 +39,7 @@ const TO_LEGACY: Record<OperationalStatus, string> = {
 };
 
 export type AdminOrder = Order & {
+  fulfillment_method?: string | null;
   numeric_id: number;
   payment_channel?: string | null;
   instagram_username?: string | null;
@@ -148,6 +149,7 @@ export function mapPedidoToAdminOrder(row: JsonRecord): AdminOrder {
   return {
     id: String(numericId),
     numeric_id: numericId,
+    fulfillment_method: row.fulfillment_method ?? null,
     order_number: String(row.order_number ?? `MAN-${numericId}`),
     customer_id: row.customer_id ?? null,
     status,

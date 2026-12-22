@@ -87,8 +87,8 @@ export default function NosotrosPage() {
           </div>
           <div className="bg-[#0d1e16] border border-[rgba(0,255,179,0.2)] rounded-2xl p-5 text-center shadow-[0_8px_32px_rgba(0,0,0,0.5)]">
             <div className="text-3xl mb-2">🚚</div>
-            <h3 className="font-display font-bold text-sm text-neon mb-1">Delivery a todo Santiago</h3>
-            <p className="text-[11px] text-white/70 leading-normal">Santiago y Pucón con logística directa.</p>
+            <h3 className="font-display font-bold text-sm text-neon mb-1">Retiro o envío por aplicación</h3>
+            <p className="text-[11px] text-white/70 leading-normal">Coordinamos contigo la modalidad de entrega.</p>
           </div>
           <div className="bg-[#0d1e16] border border-[rgba(0,255,179,0.2)] rounded-2xl p-5 text-center shadow-[0_8px_32px_rgba(0,0,0,0.5)]">
             <div className="text-3xl mb-2">🌍</div>
