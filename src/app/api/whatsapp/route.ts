@@ -13,6 +13,7 @@ import {
   shouldAttemptWhatsappAutoSale,
 } from '@/lib/orders/whatsapp-auto-sale';
 import { reconcileWhatsappOrderReference } from '@/lib/orders/whatsapp-order-reference';
+import { handleWhatsAppDeliveryProof } from '@/lib/orders/whatsapp-delivery-proof';
 
 export { createWhatsAppWebhookHandlers };
 
@@ -46,6 +47,7 @@ const handlers = createWhatsAppWebhookHandlers({
   inspect: inspectWhatsAppEnvelope,
   observe: recordWhatsAppWebhookObservation,
   persist: persistMessage,
+  deliveryProof: handleWhatsAppDeliveryProof,
   autoReply: maybeAutoReply,
   autoSale,
   appSecret: process.env.META_APP_SECRET,

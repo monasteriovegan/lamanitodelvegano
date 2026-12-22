@@ -191,6 +191,7 @@ export default async function AdminPedidosPage({ searchParams }: PageProps) {
         <div>
           <p className="text-[11px] tracking-[4px] text-neon uppercase font-display mb-1">✦ Gestión Comercial & Logística</p>
           <h1 className="font-display font-bold text-3xl text-white">Pedidos</h1>
+          <Link href="/admin/entregas-whatsapp" className="text-sm text-neon underline">Respaldos de entrega WhatsApp</Link>
         </div>
         {(admin.rol === 'admin' || admin.rol === 'soporte') && (
           <Link href="/admin/pedidos/nuevo" className="bg-neon hover:bg-white text-[#020705] px-5 py-2.5 rounded-lg text-sm font-bold transition-all shadow-[0_0_12px_rgba(0,255,179,0.25)]">

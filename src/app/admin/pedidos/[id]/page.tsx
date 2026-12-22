@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import Link from 'next/link';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { requireRole } from '@/lib/supabase/require-role';
 import OrderActions from './OrderActions';
@@ -68,6 +69,7 @@ export default async function AdminPedidoDetailPage({ params }: PageProps) {
           <div>
             <p className="text-[11px] tracking-[4px] text-neon uppercase font-display mb-1">✦ Detalle de Pedido Comercial</p>
             <h1 className="font-display font-bold text-3xl text-white">{order.order_number || `MAN-${order.id.substring(0, 8)}`}</h1>
+            <Link href={`/admin/entregas-whatsapp?pedido=${order.numeric_id}`} className="text-sm text-neon underline">Ver respaldo de entrega</Link>
             <p className="text-xs text-muted mt-1 font-mono">
               Registrado el {new Date(order.created_at).toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
             </p>

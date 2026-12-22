@@ -51,6 +51,7 @@ function harness(options: {
   persist?: (db: any, message: any) => Promise<any>;
   autoReplyResult?: { called: boolean; replied: boolean };
   autoSale?: (db: any, result: any, message: any) => Promise<void>;
+  deliveryProof?: (db: any, message: any) => Promise<boolean>;
 } = {}) {
   const observations: string[] = [];
   let persistCalls = 0;
@@ -77,6 +78,7 @@ function harness(options: {
       };
     },
     observe: async (_db, input) => { observations.push(input.outcome); },
+    deliveryProof: options.deliveryProof,
     persist: async (db, message) => {
       persistCalls += 1;
       return options.persist
@@ -105,6 +107,19 @@ function harness(options: {
     calls: () => ({ persist: persistCalls, autoReply: autoReplyCalls, autoSale: autoSaleCalls }),
   };
 }
+
+test('delivery proof is retried after persistence and bypasses sales and AI', async () => {
+  let attempts = 0;
+  const h = harness({ mode: 'live',
+    persist: async () => ({ duplicate: true, conversationId: 'c', customerId: null, messageId: 'm' }),
+    deliveryProof: async () => { attempts++; return true; },
+  });
+  const response = await h.POST(request(JSON.stringify(envelope())));
+  assert.equal(response.status, 200);
+  assert.equal(attempts, 1);
+  assert.equal(h.calls().autoReply, 0);
+  assert.equal(h.calls().autoSale, 0);
+});
 
 test('GET accepts the matching verify token and rejects a different token', async () => {
   const { GET } = harness();

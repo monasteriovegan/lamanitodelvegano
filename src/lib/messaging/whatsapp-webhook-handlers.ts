@@ -47,6 +47,7 @@ type WhatsAppWebhookDependencies = {
   inspect: (payload: unknown) => Inspection;
   observe: (db: any, input: Observation) => Promise<void>;
   persist: (db: any, message: any) => Promise<PersistResult>;
+  deliveryProof?: (db: any, message: any) => Promise<boolean>;
   autoReply: (db: any, result: PersistResult, message: any) => Promise<{ called: boolean; replied: boolean }>;
   // Optional: cheap, no-AI-cost filter + batched extraction that turns a
   // conversation into a pedido. It runs after persistence (and after a live
@@ -180,6 +181,10 @@ export function createWhatsAppWebhookHandlers(deps: WhatsAppWebhookDependencies)
           stored += 1;
           if (isAppEcho) appEchoes += 1;
         }
+
+        // Retry proof processing even if message persistence succeeded on an earlier attempt.
+        if (!isStatus && message.direction === 'inbound' && deps.deliveryProof
+            && await deps.deliveryProof(db, message)) continue;
 
         if (!result.duplicate && !isStatus) {
           // Human WhatsApp Business echoes never invoke Remy, but they do need
