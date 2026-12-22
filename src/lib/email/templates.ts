@@ -63,7 +63,7 @@ function trackingBlock(trackingNumber?: string | null): string {
 }
 
 export function plantillaConfirmacionPedido(pedido: Pedido): string {
-  const pickup = pedido.zonaEnvio?.toLowerCase() === 'retiro en punto acordado';
+  const pickup = ['retiro en punto acordado', 'retiro en taller'].includes(pedido.zonaEnvio?.toLowerCase() || '');
   const name = escapeHtml(String(pedido.cliente.nombre || '').trim().split(/\s+/)[0] || '');
   const orderId = escapeHtml(pedido.id.slice(0, 8).toUpperCase());
   const pendingPayment = ['mercadopago', 'flow'].includes(String(pedido.metodoPago || '').toLowerCase());

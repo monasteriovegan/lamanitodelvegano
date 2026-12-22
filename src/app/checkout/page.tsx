@@ -212,7 +212,7 @@ function CheckoutContent() {
             <h2 className="text-sm font-bold text-white mb-3">¿Cómo recibirás tu pedido?</h2>
             <div className="mb-4 flex flex-col gap-2">
               {[
-                { value: 'pickup', label: '🌱 Retiro en punto acordado — Gratis' },
+                { value: 'pickup', label: '🌱 Retiro en taller — Gratis' },
                 { value: 'app_delivery', label: '📱 Envío por aplicación — a coordinar' },
               ].map((option) => (
                 <label key={option.value} className={`flex items-center gap-2 text-sm px-3 py-2.5 rounded-lg border cursor-pointer ${fulfillmentMethod === option.value ? 'border-neon bg-[rgba(0,255,179,0.05)] text-white' : 'border-white/10 text-white/60'}`}>
@@ -247,7 +247,7 @@ function CheckoutContent() {
               {deliveryDates.map((date) => <option key={date} value={date} className="bg-[#0d1e16]">{formatDeliveryDateLabel(date)}</option>)}
             </select>
             <p className="mt-3 text-xs text-white/70">{fulfillmentMethod === 'pickup'
-              ? 'Coordinaremos contigo el lugar y horario del retiro. El retiro es gratis.'
+              ? 'Retiras tu pedido en el taller. Coordinaremos contigo el horario. El retiro es gratis.'
               : 'Coordinaremos el envío por aplicación contigo. El costo de la aplicación se acuerda por separado.'}</p>
           </div>
 

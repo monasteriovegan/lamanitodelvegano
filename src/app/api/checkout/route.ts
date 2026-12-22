@@ -280,7 +280,7 @@ export async function POST(req: NextRequest) {
     paymentMethod,
     shippingCost: calculo.costoEnvio || 0,
     shippingZoneId: null,
-    shippingZoneName: needsDeliveryDetails ? 'Envío por aplicación (a coordinar)' : 'Retiro en punto acordado',
+    shippingZoneName: needsDeliveryDetails ? 'Envío por aplicación (a coordinar)' : 'Retiro en taller',
     loyaltyDiscount: descuentoFidelidad,
     loyaltyPointsRedeemed: puntosCanjeados,
     discountTotal: (calculo.descuentoCupon || 0) + descuentoFidelidad,
@@ -329,7 +329,7 @@ export async function POST(req: NextRequest) {
         trackingNumber: orderTracking?.tracking_number || null,
         cliente: { ...body.cliente, comuna: needsDeliveryDetails ? comuna : '' },
         fechaDespacho: fechaEntrega,
-        zonaEnvio: needsDeliveryDetails ? 'Envío por aplicación (a coordinar)' : 'Retiro en punto acordado',
+        zonaEnvio: needsDeliveryDetails ? 'Envío por aplicación (a coordinar)' : 'Retiro en taller',
         costoEnvio: calculo.costoEnvio,
       } as unknown as Pedido),
     });

@@ -71,7 +71,7 @@ function itemList(items: PrintItem[]) {
 export function buildOrderPrintDocument(orders: PrintOrder[], kind: 'production' | 'dispatch' | 'combined'): string {
   if (kind === 'combined') {
     const sheets = orders.map(order => {
-      const method = order.fulfillment === 'pickup' ? 'Retiro en punto acordado'
+      const method = order.fulfillment === 'pickup' || order.zone.toLowerCase() === 'retiro en punto acordado' ? 'Retiro en taller'
         : order.fulfillment === 'app_delivery' ? 'Envío por aplicación' : order.zone || 'Por coordinar';
       return `<main class="sheet">
         <section class="half production"><header><b>PRODUCCIÓN</b><span>${escape(order.number)}</span></header>
