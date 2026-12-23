@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { OutOfStockBadge } from './OutOfStockBadge';
+import { ONLINE_SALES_PAUSED } from '@/lib/catalog/online-sales';
 import type { Producto } from '@/types/domain';
 import { useCart } from '@/lib/cart/CartContext';
 import { itemKey } from '@/lib/cart/CartContext';
@@ -64,6 +66,7 @@ export function ProductCard({ producto, onOpenDetail }: { producto: Producto; on
           className="absolute inset-0 h-full w-full object-contain object-center p-1"
           fallback={<span className="relative z-[1]">{producto.emoji || '🌱'}</span>}
         />
+        <OutOfStockBadge />
         {producto.etiqueta && (
           <span
             className={`absolute top-1.5 left-1.5 px-[7px] py-0.5 rounded-full text-[8px] font-bold uppercase z-[2] ${TAG_STYLES[producto.etiqueta]}`}
@@ -100,7 +103,9 @@ export function ProductCard({ producto, onOpenDetail }: { producto: Producto; on
             )}
           </div>
 
-          {!enCarrito ? (
+          {ONLINE_SALES_PAUSED ? (
+            <span className="rounded-lg bg-red-700 px-2 py-1 text-xs font-bold text-white">Sin stock</span>
+          ) : !enCarrito ? (
             <button
               onClick={handleAdd}
               aria-label={`Agregar ${producto.nombre} al carrito`}

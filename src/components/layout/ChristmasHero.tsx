@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ONLINE_SALES_PAUSED } from '@/lib/catalog/online-sales';
 import type { ReactNode } from 'react';
 import type { Producto } from '@/types/domain';
 import { CHRISTMAS_OFFERS, christmasOrdersOpen } from '@/lib/catalog/christmas-specials';
@@ -9,7 +10,7 @@ export function ChristmasHero({ productos, fallback }: { productos: Producto[]; 
     const product = productos.find((item) => item.slug === offer.slug);
     return product ? [{ offer, product }] : [];
   });
-  if (!christmasOrdersOpen() || offers.length !== CHRISTMAS_OFFERS.length) return <>{fallback}</>;
+  if (ONLINE_SALES_PAUSED || !christmasOrdersOpen() || offers.length !== CHRISTMAS_OFFERS.length) return <>{fallback}</>;
   return (
     <section className="relative overflow-hidden bg-[#11281a] px-4 pt-8 pb-8 sm:pt-12 sm:pb-12">
       <div className="mx-auto max-w-6xl">

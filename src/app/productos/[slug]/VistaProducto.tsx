@@ -6,6 +6,7 @@ import type { Producto } from '@/types/domain';
 import { ProductPurchasePanel } from '@/components/tienda/ProductPurchasePanel';
 import { trackViewContent } from '@/lib/analytics/client';
 import { SafeStorageImage } from '@/components/media/SafeStorageImage';
+import { OutOfStockBadge } from '@/components/tienda/OutOfStockBadge';
 import { christmasAddonSku, christmasAddonPrice } from '@/lib/catalog/christmas-specials';
 
 export function VistaProducto({ producto, variantSku, related = [] }: { producto: Producto; variantSku?: string; related?: Producto[] }) {
@@ -44,6 +45,7 @@ export function VistaProducto({ producto, variantSku, related = [] }: { producto
           style={{ maxHeight: 'min(78vh, 720px)' }}
           fallback={<span>{producto.emoji || '🌱'}</span>}
         />
+        <OutOfStockBadge />
       </div>
 
       <h1 className="font-display font-bold text-2xl text-white mb-1.5">{producto.nombre}</h1>

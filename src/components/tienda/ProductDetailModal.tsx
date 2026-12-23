@@ -5,6 +5,7 @@ import type { Producto } from '@/types/domain';
 import { ProductPurchasePanel } from './ProductPurchasePanel';
 import { trackViewContent } from '@/lib/analytics/client';
 import { SafeStorageImage } from '@/components/media/SafeStorageImage';
+import { OutOfStockBadge } from '@/components/tienda/OutOfStockBadge';
 
 export function ProductDetailModal({ producto, onClose }: { producto: Producto; onClose: () => void }) {
   useEffect(() => {
@@ -65,6 +66,7 @@ export function ProductDetailModal({ producto, onClose }: { producto: Producto; 
             style={{ maxHeight: '55vh' }}
             fallback={<span>{producto.emoji || '🌱'}</span>}
           />
+          <OutOfStockBadge />
         </div>
 
         <h2 id="product-detail-title" className="font-display font-bold text-xl text-white mb-1">{producto.nombre}</h2>

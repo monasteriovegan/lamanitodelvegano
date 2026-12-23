@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { ONLINE_SALES_PAUSED } from '@/lib/catalog/online-sales';
+
 import { useCart, itemKey } from '@/lib/cart/CartContext';
 import { christmasAddonEligible, christmasCartUnitPrice, christmasCartSavings } from '@/lib/catalog/christmas-specials';
 
@@ -78,13 +80,15 @@ export function CartDrawer() {
               <span className="text-sm text-muted">Subtotal</span>
               <span className="font-display font-bold text-xl text-neon">${subtotal.toLocaleString('es-CL')}</span>
             </div>
-            <Link
+            {ONLINE_SALES_PAUSED ? (
+              <p role="status" className="rounded-xl bg-red-700 p-3 text-center text-sm font-bold text-white">Ventas en línea pausadas</p>
+            ) : <Link
               href="/checkout"
               onClick={closeCart}
               className="block w-full text-center bg-neon text-[#020705] font-bold py-3 rounded-full text-sm shadow-[0_0_15px_rgba(0,255,179,0.4)] transition-all hover:bg-white"
             >
               Continuar al pago →
-            </Link>
+            </Link>}
           </div>
         )}
       </aside>

@@ -1,5 +1,7 @@
 'use client';
 
+import { ONLINE_SALES_PAUSED, ONLINE_SALES_PAUSED_MESSAGE } from '@/lib/catalog/online-sales';
+
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { SiteShell } from '@/components/layout/SiteShell';
@@ -188,6 +190,10 @@ function CheckoutContent() {
       setError('Error de conexión. Intenta de nuevo.');
       setLoading(false);
     }
+  }
+
+  if (ONLINE_SALES_PAUSED) {
+    return <SiteShell><main className="pt-[100px] px-4 pb-16 text-center"><p role="status" className="mb-4 font-bold text-white">{ONLINE_SALES_PAUSED_MESSAGE}</p><button onClick={() => router.push('/')} className="text-neon underline text-sm">Volver a la tienda</button></main></SiteShell>;
   }
 
   if (items.length === 0) {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { ONLINE_SALES_PAUSED, ONLINE_SALES_PAUSED_MESSAGE } from '@/lib/catalog/online-sales';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { calcularPedido, type CatalogCheckoutRequest } from '@/lib/pricing/calcular-pedido';
 import { activeDeliveryDates } from '@/lib/pricing/fechas';
@@ -135,6 +136,9 @@ export async function GET(req: NextRequest) {
  * checkout_schema_ready_v2 antes de cualquier cálculo o escritura.
  */
 export async function POST(req: NextRequest) {
+  if (ONLINE_SALES_PAUSED) {
+    return NextResponse.json({ error: ONLINE_SALES_PAUSED_MESSAGE }, { status: 409 });
+  }
   const body: ProductionCheckoutRequest = await req.json();
   const idempotencyKey = req.headers.get('Idempotency-Key') || body.idempotencyKey;
   const comuna = String(body.cliente?.comuna || '').trim();

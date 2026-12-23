@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { OutOfStockBadge } from '@/components/tienda/OutOfStockBadge';
 import { SafeStorageImage } from '@/components/media/SafeStorageImage';
 import type { PublicCatalogCampaign } from '@/lib/catalog/public-dto';
 
@@ -23,6 +24,7 @@ export function CampaignFeaturedGrid({ products }: {
                 className="absolute inset-0 h-full w-full object-contain"
                 fallback={<div className="flex h-full items-center justify-center text-5xl">🍫</div>}
               />
+              <OutOfStockBadge />
             </div>
             <div className="border-t border-white/10 p-3">
               <p className="line-clamp-2 font-display text-sm font-extrabold text-white">{name}</p>

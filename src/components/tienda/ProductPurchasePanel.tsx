@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo, useRef } from 'react';
+import { ONLINE_SALES_PAUSED } from '@/lib/catalog/online-sales';
 import type { Producto } from '@/types/domain';
 import { parseFormatos, parseVariedades } from '@/lib/pricing/formatos';
 import { useCart } from '@/lib/cart/CartContext';
@@ -42,6 +43,10 @@ export function ProductPurchasePanel({ producto, onAdded, initialVariantSku }: {
   const [formatoIdx, setFormatoIdx] = useState(0);
   const [legacyQty, setLegacyQty] = useState(1);
   const [variedadQtys, setVariedadQtys] = useState<number[]>(() => variedades.map(() => 0));
+
+  if (ONLINE_SALES_PAUSED) {
+    return <p role="status" className="rounded-xl bg-red-700 px-4 py-3 font-bold text-white">Sin stock · Ventas en línea pausadas</p>;
+  }
 
   if (hasCanonicalVariants) {
     const activeVariant = canonicalVariants[canonicalVariantIdx] || canonicalVariants[0];

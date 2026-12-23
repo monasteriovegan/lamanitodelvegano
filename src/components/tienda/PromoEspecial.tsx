@@ -1,6 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { OutOfStockBadge } from './OutOfStockBadge';
+import { ONLINE_SALES_PAUSED } from '@/lib/catalog/online-sales';
+
 import { useState, useMemo } from 'react';
 import type { Producto, AjustesData } from '@/types/domain';
 import { parseFormatos, parseVariedades } from '@/lib/pricing/formatos';
@@ -38,12 +41,14 @@ function NavidadCampaignCover({ imgUrl, productos }: { imgUrl: string; productos
         <div className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 lg:grid-cols-5">
           <Link href="/productos/promocion-24-bombones" className="group relative col-span-2 row-span-2 aspect-[3/4] overflow-hidden rounded-2xl border border-[#f3d59b]/35 bg-[#24170e] sm:col-span-2">
             <SafeStorageImage src={imgUrl} alt="Bombones artesanales veganos" className="absolute inset-0 h-full w-full object-contain object-center p-1 transition duration-500 group-hover:scale-[1.02]" fallback={<div className="flex h-full items-center justify-center text-7xl">🎄</div>} />
-            <span className="absolute inset-x-3 bottom-3 rounded-xl bg-black/65 px-3 py-2 text-center text-xs font-bold text-white backdrop-blur-sm">Ver producto y comprar →</span>
+            <OutOfStockBadge />
+            <span className="absolute inset-x-3 bottom-3 rounded-xl bg-black/65 px-3 py-2 text-center text-xs font-bold text-white backdrop-blur-sm">Ver producto →</span>
           </Link>
 
           {productos.map((producto) => (
             <Link key={producto.id} href={`/productos/${producto.slug}`} className="group relative aspect-[3/4] min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#132d22]">
               <SafeStorageImage src={producto.imagen_url} alt={producto.nombre} className="absolute inset-0 h-full w-full object-contain object-center p-1 transition duration-500 group-hover:scale-[1.02]" fallback={<div className="flex h-full items-center justify-center text-4xl">{producto.emoji || '🌱'}</div>} />
+              <OutOfStockBadge />
               <span className="absolute inset-x-1.5 bottom-1.5 line-clamp-2 rounded-lg bg-black/70 px-2 py-1.5 text-center text-[10px] font-bold leading-tight text-white backdrop-blur-sm">{producto.nombre}</span>
             </Link>
           ))}
@@ -91,7 +96,7 @@ function PromoEspecialContenido({
       .reduce((acc, curr) => acc + curr.qty, 0);
   }, [producto, itemsInCart]);
 
-  const stockDisponible = Math.max(0, stockMaximo - qtyEnCarrito);
+  const stockDisponible = ONLINE_SALES_PAUSED ? 0 : Math.max(0, stockMaximo - qtyEnCarrito);
 
   function handleAdd() {
     if (!producto) return;
@@ -125,7 +130,8 @@ function PromoEspecialContenido({
     <section className="px-4 py-4 max-w-[1100px] mx-auto">
       <div className="promo-section">
         {/* Lado Izquierdo: Imagen */}
-        <div className="promo-image-container">
+        <div className="promo-image-container relative">
+          <OutOfStockBadge />
           <SafeStorageImage src={imgUrl} alt={producto.nombre} fallback={<div className="flex min-h-64 items-center justify-center text-6xl">{producto.emoji || '🌱'}</div>} />
         </div>
 

@@ -1,10 +1,20 @@
 import Link from 'next/link';
+import { ONLINE_SALES_PAUSED } from '@/lib/catalog/online-sales';
 import { SafeStorageImage } from '@/components/media/SafeStorageImage';
 import { loadCurrentDefaultCatalogCampaign, loadDefaultCatalogCampaign } from '@/lib/catalog/catalog-data';
 import { CYBER_TAG } from '@/lib/catalog/cyber-pricing';
 import { resolveHomeHero } from '@/lib/catalog/home-hero';
 
 export async function Hero() {
+  if (ONLINE_SALES_PAUSED) return (
+    <section className="bg-[#10281b] px-4 py-12 text-center sm:py-16">
+      <div className="mx-auto max-w-2xl">
+        <p className="mb-3 text-sm font-bold text-neon">La Manito del Vegano</p>
+        <h1 className="font-display text-3xl font-extrabold text-white sm:text-5xl">Ventas en línea pausadas</h1>
+        <p className="mx-auto mt-4 max-w-lg text-sm leading-6 text-white/80">Todos nuestros productos están sin stock por el momento. Gracias por acompañarnos.</p>
+      </div>
+    </section>
+  );
   const cyber = await loadDefaultCatalogCampaign(CYBER_TAG);
   if (cyber) return (
     <section className="relative overflow-hidden bg-[#24170e] px-4 py-10 sm:py-16">

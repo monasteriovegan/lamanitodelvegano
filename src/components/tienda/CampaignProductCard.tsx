@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { OutOfStockBadge } from './OutOfStockBadge';
+import { ONLINE_SALES_PAUSED } from '@/lib/catalog/online-sales';
 import { useMemo, useState } from 'react';
 import { trackAddToCart } from '@/lib/analytics/client';
 import { useCart } from '@/lib/cart/CartContext';
@@ -19,7 +21,7 @@ export function CampaignProductCard({ product, campaignTag }: {
   const [quantity, setQuantity] = useState(1);
   const [selected, setSelected] = useState<Record<string, Record<string, number>>>(() => buildInitialOptionState(product.optionGroups));
   const variant = product.variants.find((item) => item.id === variantId) || product.variants[0];
-  const hasStock = Boolean(variant && (!variant.managesStock || (variant.stock ?? 0) >= quantity));
+  const hasStock = !ONLINE_SALES_PAUSED && Boolean(variant && (!variant.managesStock || (variant.stock ?? 0) >= quantity));
   const selectionState = useMemo(
     () => evaluateOptionSelection(product.optionGroups, selected, variant?.selectionQuantity || 0, quantity),
     [product.optionGroups, quantity, selected, variant],
@@ -53,6 +55,7 @@ export function CampaignProductCard({ product, campaignTag }: {
     <article className="w-full max-w-full overflow-hidden rounded-3xl border border-white/10 bg-[#07130e] shadow-[0_18px_70px_rgba(0,0,0,0.35)]">
       <Link href={`/productos/${product.slug}`} className="relative block aspect-[3/4] overflow-hidden bg-[#132d22]">
         <SafeStorageImage src={image} alt={product.campaignAltText || name} className="absolute inset-0 h-full w-full object-contain object-center p-1" fallback={<div className="flex h-full flex-col items-center justify-center gap-3 bg-[radial-gradient(circle_at_top,#244b39,#07130e_70%)] px-8 text-center"><span className="text-6xl">🌱</span><span className="font-display text-xl font-extrabold text-white">{name}</span><span className="text-xs text-white/55">Pack por encargo</span></div>} />
+        <OutOfStockBadge />
       </Link>
       <div className="space-y-5 p-5 sm:p-6">
         <div><p className="mb-1 text-[11px] font-bold uppercase tracking-[0.18em] text-neon">100% vegano · Solo por encargo</p><h2 className="font-display text-2xl font-extrabold text-white">{name}</h2>{description && <p className="mt-2 text-sm leading-6 text-white/65">{description}</p>}</div>
