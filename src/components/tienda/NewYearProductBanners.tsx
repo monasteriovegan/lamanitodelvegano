@@ -6,7 +6,7 @@ export function NewYearProductBanners({ products }: {
   products: PublicCatalogCampaign['products'];
 }) {
   return (
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
       {products.map((product) => {
         const image = product.campaignImageUrl || product.imageUrl;
         const price = product.variants[0]?.price;
@@ -14,23 +14,23 @@ export function NewYearProductBanners({ products }: {
           <Link
             key={product.id}
             href={`/productos/${product.slug}`}
-            className="group overflow-hidden rounded-[2rem] border border-[#b7e4c7]/25 bg-[#10241a] text-white shadow-[0_18px_70px_rgba(0,0,0,0.3)] transition hover:-translate-y-1 hover:border-[#b7e4c7]/75 focus:outline-none focus:ring-2 focus:ring-[#b7e4c7]"
+            className="group overflow-hidden rounded-xl border border-[#cfaa60]/40 bg-[#0c1d13] text-white transition hover:-translate-y-1 hover:border-[#f4d58d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#f4d58d]"
           >
-            <div className="overflow-hidden bg-[#dceec4]">
+            <div className="relative aspect-[3/4] overflow-hidden bg-[#dceec4]">
               <SafeStorageImage
                 src={image}
                 alt={product.campaignAltText || product.name}
-                className="h-auto w-full object-contain transition duration-300 group-hover:scale-[1.015]"
-                loading="lazy"
-                fallback={<div className="flex aspect-[4/5] items-center justify-center bg-[#183a29] px-6 text-center text-xl font-extrabold">{product.name}</div>}
+                className="absolute inset-0 h-full w-full object-contain p-0.5 transition duration-300 group-hover:opacity-95"
+                loading="eager"
+                fallback={<div className="flex h-full items-center justify-center bg-[#183a29] px-4 text-center text-sm font-extrabold sm:text-base">{product.name}</div>}
               />
             </div>
-            <div className="flex items-center justify-between gap-4 p-4 sm:p-5">
+            <div className="flex flex-col gap-2 p-3">
               <div>
-                <p className="font-display text-lg font-extrabold leading-tight sm:text-xl">{product.campaignName || product.name}</p>
-                {price != null && <p className="mt-1 text-base font-extrabold text-[#b7e4c7]">${price.toLocaleString('es-CL')}</p>}
+                <p className="text-sm font-bold leading-tight">{product.campaignName || product.name}</p>
+                {price != null && <p className="mt-1 text-base font-extrabold text-[#f4d58d]">${price.toLocaleString('es-CL')}</p>}
               </div>
-              <span className="shrink-0 rounded-full bg-[#b7e4c7] px-4 py-2 text-xs font-extrabold text-[#10241a]">Comprar →</span>
+              <span className="rounded-lg bg-[#f4d58d] px-2 py-2 text-center text-xs font-bold text-[#11281a]">Comprar →</span>
             </div>
           </Link>
         );
