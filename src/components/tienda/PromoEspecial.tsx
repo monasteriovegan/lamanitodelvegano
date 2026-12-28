@@ -21,6 +21,7 @@ export function PromoEspecial({ ajustes, productos }: PromoEspecialProps) {
   if (!activa || !imgUrl) return null;
 
   const navidadProducts = getNavidadProducts(productos);
+  if (navidadProducts.length === 0) return null;
 
   return <NavidadCampaignCover imgUrl={imgUrl} productos={navidadProducts} />;
 }

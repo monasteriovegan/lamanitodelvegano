@@ -6,7 +6,7 @@ import {
   TEMPORARILY_HIDDEN_PUBLIC_PRODUCT_SLUGS,
 } from '../src/lib/catalog/public-visibility.ts';
 
-test('temporary Christmas cleanup hides the requested products without deleting them', () => {
+test('public visibility hides seasonal products without deleting them', () => {
   assert.deepEqual(TEMPORARILY_HIDDEN_PUBLIC_PRODUCT_SLUGS, [
     'dulces-tipicos',
     'empanada-del-18',
@@ -16,6 +16,22 @@ test('temporary Christmas cleanup hides the requested products without deleting 
   ]);
 
   for (const slug of TEMPORARILY_HIDDEN_PUBLIC_PRODUCT_SLUGS) {
+    assert.equal(isPublicCatalogProduct({ slug }), false);
+  }
+  for (const slug of [
+    'casita-navidena-vegana',
+    'caja-macarons-box-chocolatosa',
+    'pack-navideno',
+    'pan-de-pascua-navideno',
+    'cola-de-mono-vegano',
+    'box-chocolatosa',
+    'promocion-24-bombones',
+    'brigadeiros-trufas-surtidos',
+    'explosion-supernova',
+    'barra-dubai',
+    'trio-chocolatero-navideno',
+    'duo-chocolatero-navideno',
+  ]) {
     assert.equal(isPublicCatalogProduct({ slug }), false);
   }
   assert.equal(isPublicCatalogProduct({ slug: 'protein-balls' }), true);
