@@ -1,7 +1,10 @@
+import { CHRISTMAS_OFFERS } from './christmas-specials.ts';
+import { NAVIDAD_PRODUCT_SLUGS } from './navidad.ts';
+
 /**
  * Productos que se mantienen en el catálogo maestro, pero se ocultan
- * temporalmente del escaparate público mientras se prepara la temporada de
- * Navidad. Para reactivarlos basta con quitarlos de esta lista.
+ * temporalmente del escaparate público. Para reactivarlos basta con quitarlos
+ * de esta lista.
  */
 export const TEMPORARILY_HIDDEN_PUBLIC_PRODUCT_SLUGS = [
   'dulces-tipicos',
@@ -11,7 +14,11 @@ export const TEMPORARILY_HIDDEN_PUBLIC_PRODUCT_SLUGS = [
   'barra-terremoto',
 ] as const;
 
-const hiddenSlugs = new Set<string>(TEMPORARILY_HIDDEN_PUBLIC_PRODUCT_SLUGS);
+const hiddenSlugs = new Set<string>([
+  ...TEMPORARILY_HIDDEN_PUBLIC_PRODUCT_SLUGS,
+  ...NAVIDAD_PRODUCT_SLUGS,
+  ...CHRISTMAS_OFFERS.map((offer) => offer.slug),
+]);
 
 export function isPublicCatalogProduct(product: { slug?: unknown; nombre?: unknown }) {
   const slug = String(product.slug ?? '').trim().toLowerCase();
