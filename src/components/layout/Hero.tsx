@@ -16,6 +16,7 @@ const CURRENT_CAMPAIGN_PRODUCTS = new Set([
   'postres-en-frascos',
   'papas-asadas-finas-hierbas',
   'anticuchos-veganos',
+  'protein-balls',
 ]);
 
 export async function Hero() {
@@ -49,7 +50,7 @@ export async function Hero() {
           <div className="mb-6 text-center">
             <span className="hpill mb-3">🌿 {campaignDto.badgeText || 'Especial Año Nuevo'}</span>
             <h1 className="font-display text-3xl font-extrabold text-white sm:text-5xl">Especial Año Nuevo</h1>
-            <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-white/70 sm:text-base">Cada producto tiene su propio banner. Haz clic para comprarlo directamente.</p>
+            <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-white/70 sm:text-base">{campaignDto.description || 'Cada producto tiene su propio banner. Haz clic para comprarlo directamente.'}</p>
           </div>
           <NewYearProductBanners products={campaignProducts} />
         </div>
