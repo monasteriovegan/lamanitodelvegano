@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Especial Año Nuevo — La Manito del Vegano',
-  description: 'Nuevos productos veganos para celebrar el Año Nuevo: proteínas, empanaditas, postres y papas asadas.',
+  description: 'Especial Año Nuevo con pedidos para entrega el 24 de diciembre de 08:00 a 14:00 y el 30 de diciembre de 18:00 a 21:00.',
   alternates: { canonical: '/especial-fin-de-semana' },
 };
 
@@ -27,7 +27,7 @@ export default async function EspecialFinDeSemanaPage() {
           <div className="mx-auto max-w-3xl py-9 text-center">
             <span className="pill">🌿 {dto.badgeText || dto.name}</span>
             <h1 className="mt-4 font-display text-3xl font-extrabold text-white sm:text-5xl">Especial Año Nuevo</h1>
-            <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/65 sm:text-base">Nuevos productos veganos para celebrar: proteínas, empanaditas, postres y papas asadas.</p>
+            <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-white/65 sm:text-base">{dto.description || 'Cada producto tiene su propio banner y compra directa.'}</p>
           </div>
           <NewYearProductBanners products={dto.products} />
         </section>
