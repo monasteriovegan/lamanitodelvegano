@@ -15,6 +15,7 @@ const CURRENT_CAMPAIGN_PRODUCTS = new Set([
   'mini-empanaditas-surtidas-20',
   'postres-en-frascos',
   'papas-asadas-finas-hierbas',
+  'anticuchos-veganos',
 ]);
 
 export async function Hero() {
