@@ -3,6 +3,17 @@ import { SafeStorageImage } from '@/components/media/SafeStorageImage';
 import { loadCurrentDefaultCatalogCampaign, loadDefaultCatalogCampaign } from '@/lib/catalog/catalog-data';
 import { CYBER_TAG } from '@/lib/catalog/cyber-pricing';
 import { resolveHomeHero } from '@/lib/catalog/home-hero';
+import { toPublicCatalogCampaign } from '@/lib/catalog/public-dto';
+
+const CURRENT_CAMPAIGN_PRODUCTS = new Set([
+  'le-kostilles',
+  'lomo-lyse',
+  'no-pollo-mechado-limon',
+  'estofado-seitan-vino-tinto',
+  'mini-empanaditas-surtidas-20',
+  'postres-en-frascos',
+  'papas-asadas-finas-hierbas',
+]);
 
 export async function Hero() {
   const cyber = await loadDefaultCatalogCampaign(CYBER_TAG);
@@ -23,6 +34,59 @@ export async function Hero() {
     </section>
   );
   const campaign = await loadCurrentDefaultCatalogCampaign('web');
+  const campaignDetail = campaign
+    ? await loadDefaultCatalogCampaign(campaign.tag, 'web')
+    : null;
+  const campaignDto = campaignDetail ? toPublicCatalogCampaign(campaignDetail) : null;
+  const campaignProducts = campaignDto?.products.filter((product) => CURRENT_CAMPAIGN_PRODUCTS.has(product.slug)) || [];
+  if (campaignDto?.bannerImage && campaignProducts.length > 0) {
+    return (
+      <section className="bg-[#07130e] px-4 py-6 sm:py-10">
+        <div className="mx-auto max-w-6xl">
+          <Link
+            href="/especial-fin-de-semana"
+            className="block overflow-hidden rounded-[2rem] border border-[#b7e4c7]/25 bg-[#102c1b] shadow-[0_18px_70px_rgba(0,0,0,0.35)] transition hover:border-[#b7e4c7]/60 focus:outline-none focus:ring-2 focus:ring-[#b7e4c7]"
+          >
+            <SafeStorageImage
+              src={campaignDto.bannerImage}
+              alt="Novedades veganas: productos nuevos de La Manito del Vegano"
+              className="h-auto w-full object-contain"
+              loading="eager"
+              fetchPriority="high"
+              fallback={null}
+            />
+          </Link>
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
+            {campaignProducts.map((product) => {
+              const image = product.campaignImageUrl || product.imageUrl;
+              const price = product.variants[0]?.price;
+              return (
+                <Link
+                  key={product.id}
+                  href={`/productos/${product.slug}`}
+                  className="group overflow-hidden rounded-2xl border border-[#b7e4c7]/20 bg-[#10241a] text-white transition hover:-translate-y-1 hover:border-[#b7e4c7]/70 focus:outline-none focus:ring-2 focus:ring-[#b7e4c7]"
+                >
+                  <div className="aspect-[3/4] overflow-hidden bg-[#dceec4]">
+                    <SafeStorageImage
+                      src={image}
+                      alt={product.name}
+                      className="h-full w-full object-contain transition group-hover:scale-[1.02]"
+                      fallback={null}
+                    />
+                  </div>
+                  <div className="p-3">
+                    <p className="line-clamp-2 min-h-[2.5rem] text-sm font-extrabold leading-tight">{product.name}</p>
+                    {price != null && <p className="mt-2 text-sm font-extrabold text-[#b7e4c7]">${price.toLocaleString('es-CL')}</p>}
+                    <span className="mt-2 block text-[11px] font-bold text-[#b7e4c7]">Ver producto →</span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+    );
+  }
   const hero = resolveHomeHero(campaign);
   return (
     <section className="hero relative overflow-hidden text-center">
