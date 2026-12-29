@@ -15,9 +15,9 @@ import { externalSideEffectsBlocked } from '@/lib/runtime/preview-safety';
  * de prueba de Resend los emails no llegan de forma confiable a todos los
  * proveedores.
  */
-type EnviarResultado = { ok: true } | { ok: false; error: string };
+type EnviarResultado = { ok: true; id: string } | { ok: false; error: string };
 
-export async function enviarEmail(opts: { to: string; subject: string; html: string }): Promise<EnviarResultado> {
+export async function enviarEmail(opts: { to: string; subject: string; html: string; idempotencyKey?: string }): Promise<EnviarResultado> {
   if (externalSideEffectsBlocked()) {
     return { ok: false, error: 'Envío bloqueado por el modo seguro de Preview.' };
   }
@@ -45,6 +45,7 @@ export async function enviarEmail(opts: { to: string; subject: string; html: str
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
+        ...(opts.idempotencyKey ? { 'Idempotency-Key': opts.idempotencyKey } : {}),
       },
       body: JSON.stringify({
         from: `La Manito Del Vegano <${from}>`,
@@ -59,7 +60,9 @@ export async function enviarEmail(opts: { to: string; subject: string; html: str
       return { ok: false, error: `Resend respondió ${response.status}: ${detalle}` };
     }
 
-    return { ok: true };
+    const payload = await response.json().catch(() => ({})) as { id?: string };
+    if (!payload.id) return { ok: false, error: 'Resend aceptó la solicitud sin devolver un ID verificable.' };
+    return { ok: true, id: payload.id };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Error desconocido enviando email.' };
   }

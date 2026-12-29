@@ -12,6 +12,7 @@ import {
   validateMercadoPagoWebhookSignature,
 } from '@/lib/payments/mercadopago';
 import { sendPaidPurchaseToMeta } from '@/lib/meta/conversions-api';
+import { markRecoveredCartsForPaidOrder } from '@/lib/cart/mark-recovered';
 
 function eventDataId(req: NextRequest, body: any) {
   return String(
@@ -192,6 +193,7 @@ export async function POST(req: NextRequest) {
 
     // Se conserva el Purchase CAPI existente. Su propia idempotencia usa purchase_<orderId>.
     if (effectiveStatus === 'paid') {
+      await markRecoveredCartsForPaidOrder(db, pedidoId);
       await sendPaidPurchaseToMeta(db, pedidoId);
     }
 

@@ -1,31 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
-import { getAgentRuntimeConfig } from '@/lib/ai/runtime-config';
-import { sendMessage } from '@/lib/messaging/send';
-import { persistMessage } from '@/lib/messaging/messages';
-import { evaluateConversationOpportunity } from '@/lib/opportunities/service';
 import { enviarEmail } from '@/lib/email/resend';
 import { plantillaCarritoAbandonado } from '@/lib/email/templates';
+import { cartReminderStage, recoverySignature } from '@/lib/cart/recovery';
 import type { ItemCarrito } from '@/types/domain';
 import { hasValidCronAuthorization } from '@/lib/security/cron-authorization';
 import { scheduledJobEnabled } from '@/lib/runtime/production-controls';
+import { getAgentRuntimeConfig } from '@/lib/ai/runtime-config';
+import { evaluateConversationOpportunity } from '@/lib/opportunities/service';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
-
-const HORAS_INACTIVIDAD = 2;
-const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
-
-function recoveryText(nombre: string, items: ItemCarrito[], subtotal: number) {
-  const firstName = nombre ? ` ${nombre.split(' ')[0]}` : '';
-  const itemNames = items.slice(0, 2).map((item) => `${item.qty}× ${item.nombre}`).join(', ');
-  const more = items.length > 2 ? ` +${items.length - 2} más` : '';
-  return `Hola${firstName} 🌱 Dejaste ${itemNames || 'productos'}${more} en tu carrito ($${subtotal.toLocaleString('es-CL')}). Si quieres, te ayudo a terminar el pedido por aquí.`;
-}
+const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export async function GET(req: NextRequest) {
-  const authHeader = req.headers.get('authorization');
-  if (!hasValidCronAuthorization(authHeader, process.env.CRON_SECRET)) {
+  if (!hasValidCronAuthorization(req.headers.get('authorization'), process.env.CRON_SECRET)) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
   }
   if (!scheduledJobEnabled('abandoned-carts')) {
@@ -33,128 +22,100 @@ export async function GET(req: NextRequest) {
   }
 
   const db = createSupabaseServiceClient();
-  const limite = new Date(Date.now() - HORAS_INACTIVIDAD * 60 * 60 * 1000).toISOString();
-  const [{ data: globalConfig }, remyRuntime] = await Promise.all([
-    db.from('integraciones_secretas').select('ai_enabled').eq('id', 'global').maybeSingle(),
-    getAgentRuntimeConfig(db, 'remy'),
-  ]);
-  const cutoverToOpportunityEngine = remyRuntime.metadata?.opportunity_cart_cutover === true;
-
-  const { data: carritos, error } = await db
-    .from('carritos_abandonados')
-    .select('id,business_unit_id,conversation_id,customer_id,source_channel,nombre,email,telefono,items,subtotal,contactado,recuperado,last_activity_at')
-    .eq('contactado', false)
+  const now = Date.now();
+  const { data: carts, error } = await db.from('carritos_abandonados')
+    .select('id,nombre,email,items,subtotal,created_at,last_activity_at,recuperado,contactado,recovery_attempts,recovery_delivery_status,conversation_id')
     .eq('recuperado', false)
-    .lte('last_activity_at', limite)
-    .limit(50);
+    .in('recovery_delivery_status', ['idle', 'failed', 'sent', 'sending'])
+    .gte('created_at', new Date(now - MAX_AGE_MS).toISOString())
+    .lte('last_activity_at', new Date(now - 30 * 60 * 1000).toISOString())
+    .order('last_activity_at', { ascending: true })
+    .limit(100);
 
   if (error) {
-    console.error('Error buscando carritos abandonados:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error('cart_recovery_query_failed', { reason: error.message });
+    return NextResponse.json({ error: 'No se pudieron revisar los carritos.' }, { status: 500 });
   }
 
-  let enviados = 0;
-  let fallidos = 0;
-  let omitidos = 0;
-
-  for (const carrito of carritos || []) {
-    const items = Array.isArray(carrito.items) ? carrito.items as ItemCarrito[] : [];
-    const nombre = String(carrito.nombre || '');
-    const subtotal = Number(carrito.subtotal || 0);
-    let sent = false;
-
-    if (carrito.conversation_id) {
-      try {
-        await evaluateConversationOpportunity(db, carrito.conversation_id);
-      } catch (opportunityError) {
-        console.error('cart_opportunity_evaluation_failed', {
-          cartId: carrito.id,
-          reason: opportunityError instanceof Error ? opportunityError.message : 'unknown',
-        });
-      }
+  const runtime = await getAgentRuntimeConfig(db, 'remy');
+  const cutoverToOpportunityEngine = runtime.metadata?.opportunity_cart_cutover === true;
+  for (const cart of carts || []) {
+    if (!cart.conversation_id) continue;
+    try {
+      await evaluateConversationOpportunity(db, cart.conversation_id);
+    } catch (opportunityError) {
+      console.error('cart_opportunity_evaluation_failed', { cartId: cart.id, reason: opportunityError instanceof Error ? opportunityError.message : 'unknown' });
     }
+  }
+  // During observation the legacy sender remains available. Once the explicit
+  // cutover is enabled, the opportunity runner owns those conversations.
+  if (cutoverToOpportunityEngine) {
+    return NextResponse.json({ ok: true, reviewed: carts?.length || 0, sent: 0, failed: 0, skipped: carts?.length || 0, opportunity_cart_cutover: true });
+  }
 
-    // During observation the legacy sender stays active. Once the explicit
-    // persisted cutover switch is enabled, this cron stops sending so only the
-    // new opportunity runner owns the cart-abandoned stage.
-    if (cutoverToOpportunityEngine) {
-      omitidos += 1;
+  let sent = 0;
+  let failed = 0;
+  let skipped = 0;
+  for (const cart of carts || []) {
+    const attempts = Number(cart.recovery_attempts || 0);
+    const inactivityMs = now - new Date(cart.last_activity_at || cart.created_at).getTime();
+    const stage = cartReminderStage(attempts, inactivityMs);
+    if (!stage || stage > 2 || (attempts === 0 && cart.contactado) || !cart.email || !Array.isArray(cart.items) || cart.items.length === 0) {
+      skipped++;
       continue;
     }
 
-    if (globalConfig?.ai_enabled && carrito.telefono && carrito.conversation_id && carrito.source_channel === 'whatsapp') {
-      const { data: conversation } = await db.from('conversations')
-        .select('id,ai_enabled,human_takeover,labels,metadata,external_conversation_id')
-        .eq('id', carrito.conversation_id)
-        .maybeSingle();
-      const personal = Boolean(conversation?.metadata?.personal || conversation?.labels?.includes?.('personal'));
+    const deliveryKey = `cart-recovery-${cart.id}-reminder-${stage}`;
+    const claimAt = new Date().toISOString();
+    let claimQuery = db.from('carritos_abandonados')
+      .update({ recovery_delivery_status: 'sending', recovery_delivery_key: deliveryKey, recovery_delivery_started_at: claimAt, recovery_claimed_at: claimAt, recovery_delivery_channel: 'email', last_contact_error: null })
+      .eq('id', cart.id)
+      .eq('recovery_attempts', attempts)
+      .eq('recovery_delivery_status', cart.recovery_delivery_status)
+      .eq('recuperado', false);
+    if (cart.recovery_delivery_status === 'sending') {
+      claimQuery = claimQuery.lt('recovery_delivery_started_at', new Date(now - 15 * 60 * 1000).toISOString());
+    }
+    const { data: claimed, error: claimError } = await claimQuery.select('id').maybeSingle();
+    if (claimError || !claimed) { skipped++; continue; }
 
-      if (conversation?.ai_enabled && !conversation.human_takeover && !personal) {
-        const { data: lastInbound } = await db.from('omnichannel_messages')
-          .select('sent_at,created_at')
-          .eq('conversation_id', carrito.conversation_id)
-          .eq('direction', 'inbound')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        const inboundAt = lastInbound?.sent_at || lastInbound?.created_at || null;
-        const windowOpen = Boolean(inboundAt && Date.now() - new Date(inboundAt).getTime() < SERVICE_WINDOW_MS);
-
-        if (windowOpen) {
-          try {
-            const text = recoveryText(nombre, items, subtotal);
-            const result = await sendMessage({
-              channel: 'whatsapp',
-              conversationId: carrito.conversation_id,
-              customerId: carrito.customer_id || undefined,
-              to: String(conversation.external_conversation_id || carrito.telefono),
-              text,
-              mode: 'automatic',
-              automationAuthorized: true,
-              agent: 'remy',
-            });
-            await persistMessage(db, {
-              channel: 'whatsapp', provider: 'meta', transport: 'cloud_api', provider_message_id: result.providerMessageId,
-              external_thread_id: String(conversation.external_conversation_id || carrito.telefono),
-              external_user_id: String(conversation.external_conversation_id || carrito.telefono),
-              direction: 'outbound', sender_type: 'remy', text, message_type: 'text', sent_at: new Date().toISOString(),
-              raw_payload: { source: 'remy_cart_recovery', deterministic: true, provider_response: result.raw },
-            });
-            sent = true;
-          } catch (sendError) {
-            console.error('remy_cart_recovery_whatsapp_failed', {
-              cartId: carrito.id,
-              reason: sendError instanceof Error ? sendError.message : 'unknown',
-            });
-          }
-        }
-      }
+    const expires = Math.floor(Date.now() / 1000) + 14 * 24 * 60 * 60;
+    let recoveryUrl: string | undefined;
+    try {
+      const sig = recoverySignature(cart.id, expires);
+      const origin = process.env.NEXT_PUBLIC_SITE_URL || 'https://lamanitodelvegano.cl';
+      recoveryUrl = `${origin}/checkout?recuperar=${encodeURIComponent(cart.id)}&exp=${expires}&sig=${sig}`;
+    } catch {
+      await db.from('carritos_abandonados').update({ recovery_delivery_status: 'failed', last_contact_error: 'recovery_link_secret_missing' }).eq('id', cart.id).eq('recovery_delivery_key', deliveryKey);
+      failed++;
+      continue;
     }
 
-    if (!sent && carrito.email) {
-      const result = await enviarEmail({
-        to: carrito.email,
-        subject: 'Dejaste algo en tu carrito 🌿',
-        html: plantillaCarritoAbandonado(nombre, items, subtotal),
-      });
-      sent = result.ok;
-    }
-
-    if (sent) {
-      enviados += 1;
-      await db.from('carritos_abandonados').update({ contactado: true }).eq('id', carrito.id);
+    const result = await enviarEmail({
+      to: cart.email,
+      subject: stage === 1 ? 'Tu carrito sigue guardado 🌿' : '¿Te ayudo a terminar tu pedido? 🌱',
+      html: plantillaCarritoAbandonado(String(cart.nombre || ''), cart.items as ItemCarrito[], Number(cart.subtotal || 0), recoveryUrl),
+      idempotencyKey: deliveryKey,
+    });
+    if (result.ok) {
+      const { error: updateError } = await db.from('carritos_abandonados').update({
+        contactado: true,
+        contacted_at: new Date().toISOString(),
+        last_contact_channel: 'email',
+        recovery_attempts: attempts + 1,
+        recovery_delivery_status: 'sent',
+        recovery_delivery_message_id: result.id,
+        last_contact_error: null,
+      }).eq('id', cart.id).eq('recovery_delivery_key', deliveryKey);
+      if (updateError) {
+        console.error('cart_recovery_persist_failed', { cartId: cart.id, resendId: result.id, reason: updateError.message });
+        failed++;
+      } else sent++;
     } else {
-      const hasRecoveryChannel = Boolean(carrito.email || (carrito.telefono && carrito.conversation_id));
-      hasRecoveryChannel ? (fallidos += 1) : (omitidos += 1);
+      await db.from('carritos_abandonados').update({ recovery_delivery_status: 'failed', last_contact_error: result.error }).eq('id', cart.id).eq('recovery_delivery_key', deliveryKey);
+      failed++;
     }
   }
 
-  return NextResponse.json({
-    ok: true,
-    revisados: carritos?.length || 0,
-    enviados,
-    fallidos,
-    omitidos,
-    opportunity_cart_cutover: cutoverToOpportunityEngine,
-  });
+  return NextResponse.json({ ok: true, reviewed: carts?.length || 0, sent, failed, skipped });
 }

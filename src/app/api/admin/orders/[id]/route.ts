@@ -5,6 +5,7 @@ import { OrderRepository } from '@/lib/repositories/orders-repository';
 import { SchemaCapabilityError } from '@/lib/repositories/schema-capabilities';
 import { notifyOrderTransitions } from '@/lib/orders/order-notifications';
 import { sendPaidPurchaseToMeta } from '@/lib/meta/conversions-api';
+import { markRecoveredCartsForPaidOrder } from '@/lib/cart/mark-recovered';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -80,6 +81,7 @@ export async function PUT(req: Request, { params }: RouteParams) {
     }
 
     if (before.payment_status !== 'paid' && updatedOrder.payment_status === 'paid') {
+      await markRecoveredCartsForPaidOrder(db, updatedOrder.numeric_id);
       await sendPaidPurchaseToMeta(db, updatedOrder.numeric_id);
     }
 

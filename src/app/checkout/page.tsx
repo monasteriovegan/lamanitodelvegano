@@ -16,7 +16,7 @@ const FREE_SHIPPING_MINIMUM = 50_000;
 
 function CheckoutContent() {
   const router = useRouter();
-  const { items, subtotal, clearCart } = useCart();
+  const { items, subtotal, clearCart, replaceCart } = useCart();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const checkoutTracked = useRef(false);
 
@@ -38,6 +38,29 @@ function CheckoutContent() {
     const updateId = window.setTimeout(() => setAttribution(captureStorefrontAttribution()), 0);
     return () => window.clearTimeout(updateId);
   }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const cartId = params.get('recuperar');
+    const exp = params.get('exp');
+    const sig = params.get('sig');
+    if (!cartId || !exp || !sig) return;
+    const query = new URLSearchParams({ id: cartId, exp, sig });
+    fetch(`/api/carrito/recuperar?${query}`, { cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('cart_recovery_unavailable');
+        return response.json();
+      })
+      .then((data) => {
+        if (Array.isArray(data.items)) replaceCart(data.items);
+      })
+      .catch(() => setError('No pudimos restaurar el carrito. Vuelve a la tienda y te ayudamos.'))
+      .finally(() => {
+        params.delete('recuperar'); params.delete('exp'); params.delete('sig');
+        const cleanUrl = `${window.location.pathname}${params.size ? `?${params}` : ''}`;
+        window.history.replaceState({}, '', cleanUrl);
+      });
+  }, [replaceCart]);
 
   useEffect(() => {
     if (items.length === 0 || checkoutTracked.current) return;

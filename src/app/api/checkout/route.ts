@@ -359,14 +359,5 @@ export async function POST(req: NextRequest) {
     if (!emailResult.ok) console.error('No se pudo enviar email de confirmación:', emailResult.error);
   }
 
-  const identificadorCarrito = body.cliente.email || body.cliente.telefono;
-  if (identificadorCarrito) {
-    await supabase
-      .from('carritos_abandonados')
-      .update({ recuperado: true })
-      .or(`email.eq.${body.cliente.email || ''},telefono.eq.${body.cliente.telefono || ''}`)
-      .eq('recuperado', false);
-  }
-
   return NextResponse.json({ pedidoId: pedido.id, total: totalConFidelidad, resumed: Boolean(resumed) });
 }

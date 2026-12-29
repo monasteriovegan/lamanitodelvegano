@@ -103,9 +103,11 @@ export function plantillaPedidoDespachado(pedido: Pedido): string {
   `);
 }
 
-export function plantillaCarritoAbandonado(nombre: string, items: ItemCarrito[], subtotal: number): string {
+export function plantillaCarritoAbandonado(nombre: string, items: ItemCarrito[], subtotal: number, recoveryUrl = OFFICIAL_SITE_URL): string {
+  const safeName = escapeHtml(nombre);
+  const safeUrl = escapeHtml(recoveryUrl);
   return envoltorio(`
-    <h1 style="font-size:20px; margin:0 0 8px;">${nombre ? `${nombre}, ` : ''}dejaste algo en tu carrito 🌿</h1>
+    <h1 style="font-size:20px; margin:0 0 8px;">${safeName ? `${safeName}, ` : ''}dejaste algo en tu carrito 🌿</h1>
     <p style="font-size:14px; color:#444; margin:0 0 20px;">
       Todavía te lo guardamos — termina tu pedido cuando quieras.
     </p>
@@ -118,7 +120,7 @@ export function plantillaCarritoAbandonado(nombre: string, items: ItemCarrito[],
         <td style="font-size:15px; text-align:right; font-weight:700;">$${subtotal.toLocaleString('es-CL')}</td>
       </tr></table>
     </div>
-    <a href="https://lamanitodelvegano.cl" style="display:inline-block; margin-top:20px; background:#059669; color:#fff; text-decoration:none; padding:12px 24px; border-radius:9999px; font-size:14px; font-weight:600;">
+    <a href="${safeUrl}" style="display:inline-block; margin-top:20px; background:#059669; color:#fff; text-decoration:none; padding:12px 24px; border-radius:9999px; font-size:14px; font-weight:600;">
       Terminar mi pedido
     </a>
   `);
