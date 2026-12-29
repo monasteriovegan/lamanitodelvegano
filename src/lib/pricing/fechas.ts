@@ -20,12 +20,10 @@ interface ProductoConDisponibilidad {
 
 const BUSINESS_TIME_ZONE = 'America/Santiago';
 
-// Ventana activa de pedidos navideños 2026. Se comparte entre el catálogo
+// Ventana activa de pedidos de fin de año 2026. Se comparte entre el catálogo
 // público y el checkout para que nunca se muestre o acepte otra fecha.
 export const ACTIVE_DELIVERY_DATES = [
-  '2026-12-22',
-  '2026-12-23',
-  '2026-12-24',
+  '2026-12-31',
 ] as const;
 
 export function activeDeliveryDates(now = new Date()): string[] {
