@@ -63,10 +63,11 @@ export async function POST(req: NextRequest) {
       notes: `Flow status ${numericStatus}`,
     });
     if (effectiveStatus === 'paid') {
-      await markRecoveredCartsForPaidOrder(supabase, pedidoId);
       await sendPaidPurchaseToMeta(supabase, pedidoId);
     }
   }
+
+  if (effectiveStatus === 'paid') await markRecoveredCartsForPaidOrder(supabase, pedidoId);
 
   return new NextResponse('OK', { status: 200 });
 }
