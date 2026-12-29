@@ -70,7 +70,7 @@ async function resumeCheckoutOrder(
     shippingZoneId: string | null;
     deliveryDate: string;
     paymentMethod: string;
-    fulfillmentMethod: 'pickup' | 'app_delivery';
+    fulfillmentMethod: 'delivery' | 'pickup' | 'app_delivery';
   },
 ) {
   const pedidoId = Number(input.resumePedidoId);
@@ -139,17 +139,18 @@ export async function POST(req: NextRequest) {
   const idempotencyKey = req.headers.get('Idempotency-Key') || body.idempotencyKey;
   const comuna = String(body.cliente?.comuna || '').trim();
   const fechaEntrega = String(body.fechaEntrega || '').trim();
-  if (body.fulfillmentMethod !== 'pickup' && body.fulfillmentMethod !== 'app_delivery') {
-    return NextResponse.json({ error: 'Selecciona retiro o envío por aplicación. Actualiza la página si aparece otra opción.' }, { status: 400 });
+  if (body.fulfillmentMethod !== 'delivery' && body.fulfillmentMethod !== 'pickup' && body.fulfillmentMethod !== 'app_delivery') {
+    return NextResponse.json({ error: 'Selecciona despacho propio, retiro o envío por aplicación.' }, { status: 400 });
   }
   const fulfillmentMethod = body.fulfillmentMethod;
+  const needsDeliveryDetails = fulfillmentMethod === 'delivery' || fulfillmentMethod === 'app_delivery';
+  const needsPricedDelivery = fulfillmentMethod === 'delivery';
   const paymentMethod = String(body.metodoPago || '').trim().toLowerCase();
 
   const hasChristmasOffer = (body.items || []).some((item) => christmasOffer(item.productoId));
   if (hasChristmasOffer && !christmasOrdersOpen()) {
     return NextResponse.json({ error: 'Las reservas navideñas han cerrado.' }, { status: 400 });
   }
-  const needsDeliveryDetails = fulfillmentMethod === 'app_delivery';
   if (!body.cliente?.nombre || !body.cliente?.telefono || !idempotencyKey
     || !fechaEntrega || (needsDeliveryDetails && (!body.cliente?.direccion || !comuna))) {
     return NextResponse.json({ error: 'Faltan datos del cliente o de la entrega.' }, { status: 400 });
@@ -191,6 +192,28 @@ export async function POST(req: NextRequest) {
   const capabilities = getSchemaCapabilities();
   const business = await new BusinessRepository(supabase).requireDefault();
 
+  let selectedZoneName: string | null = null;
+  if (needsPricedDelivery) {
+    if (!body.zonaId) {
+      return NextResponse.json({ error: 'Selecciona una zona de despacho.' }, { status: 400 });
+    }
+    const { data: selectedZone, error: zoneError } = await supabase
+      .from('zonas')
+      .select('id,nombre,comunas')
+      .eq('id', body.zonaId)
+      .maybeSingle();
+    if (zoneError) throw zoneError;
+    if (!selectedZone) return NextResponse.json({ error: 'Zona de despacho inválida.' }, { status: 400 });
+    const zoneCommunes = String(selectedZone.comunas || '')
+      .split(',')
+      .map((item) => item.trim().toLocaleLowerCase('es-CL'))
+      .filter(Boolean);
+    if (!zoneCommunes.includes(comuna.toLocaleLowerCase('es-CL'))) {
+      return NextResponse.json({ error: 'La comuna no corresponde a la zona de despacho seleccionada.' }, { status: 400 });
+    }
+    selectedZoneName = String(selectedZone.nombre || '').trim() || null;
+  }
+
   {
     const deliveryBlock = await getDeliveryDateBlock(supabase, business.id, fechaEntrega);
     if (deliveryBlock.blocked) {
@@ -206,7 +229,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const calculo = await calcularPedido({ ...body, zonaId: null }, business.id, true);
+  const calculo = await calcularPedido({ ...body, zonaId: needsPricedDelivery ? body.zonaId : null }, business.id, true);
   if (!calculo.ok) {
     return NextResponse.json({ error: calculo.error }, { status: 400 });
   }
@@ -260,7 +283,7 @@ export async function POST(req: NextRequest) {
     customerId: customer.id,
     total: totalConFidelidad,
     items: itemsFinales,
-    shippingZoneId: null,
+    shippingZoneId: needsPricedDelivery ? body.zonaId || null : null,
     deliveryDate: fechaEntrega,
     paymentMethod,
     fulfillmentMethod,
@@ -278,9 +301,9 @@ export async function POST(req: NextRequest) {
     items: itemsFinales,
     total: totalConFidelidad,
     paymentMethod,
-    shippingCost: calculo.costoEnvio || 0,
-    shippingZoneId: null,
-    shippingZoneName: needsDeliveryDetails ? 'Envío por aplicación (a coordinar)' : 'Retiro en taller',
+    shippingCost: needsPricedDelivery ? calculo.costoEnvio || 0 : 0,
+    shippingZoneId: needsPricedDelivery ? body.zonaId || null : null,
+    shippingZoneName: needsPricedDelivery ? selectedZoneName : fulfillmentMethod === 'app_delivery' ? 'Envío por aplicación (a coordinar)' : 'Retiro en taller',
     loyaltyDiscount: descuentoFidelidad,
     loyaltyPointsRedeemed: puntosCanjeados,
     discountTotal: (calculo.descuentoCupon || 0) + descuentoFidelidad,
@@ -329,8 +352,8 @@ export async function POST(req: NextRequest) {
         trackingNumber: orderTracking?.tracking_number || null,
         cliente: { ...body.cliente, comuna: needsDeliveryDetails ? comuna : '' },
         fechaDespacho: fechaEntrega,
-        zonaEnvio: needsDeliveryDetails ? 'Envío por aplicación (a coordinar)' : 'Retiro en taller',
-        costoEnvio: calculo.costoEnvio,
+        zonaEnvio: needsPricedDelivery ? selectedZoneName : fulfillmentMethod === 'app_delivery' ? 'Envío por aplicación (a coordinar)' : 'Retiro en taller',
+        costoEnvio: needsPricedDelivery ? calculo.costoEnvio : 0,
       } as unknown as Pedido),
     });
     if (!emailResult.ok) console.error('No se pudo enviar email de confirmación:', emailResult.error);

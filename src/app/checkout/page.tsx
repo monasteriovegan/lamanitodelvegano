@@ -4,12 +4,15 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { SiteShell } from '@/components/layout/SiteShell';
 import { useCart } from '@/lib/cart/CartContext';
+import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import type { Zona } from '@/types/domain';
 import { formatDeliveryDateLabel } from '@/lib/pricing/fechas';
-import { christmasCartSavings } from '@/lib/catalog/christmas-specials';
+import { christmasCartSavings, christmasShippingIncluded } from '@/lib/catalog/christmas-specials';
 import { trackContact, trackInitiateCheckout } from '@/lib/analytics/client';
 import { captureStorefrontAttribution } from '@/lib/analytics/attribution';
 
 const PENDING_CHECKOUT_KEY = 'lmv_pending_checkout';
+const FREE_SHIPPING_MINIMUM = 50_000;
 
 function CheckoutContent() {
   const router = useRouter();
@@ -17,7 +20,9 @@ function CheckoutContent() {
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const checkoutTracked = useRef(false);
 
-  const [fulfillmentMethod, setFulfillmentMethod] = useState<'pickup' | 'app_delivery'>('pickup');
+  const [fulfillmentMethod, setFulfillmentMethod] = useState<'delivery' | 'pickup' | 'app_delivery'>('pickup');
+  const [zonas, setZonas] = useState<Zona[]>([]);
+  const [zonaId, setZonaId] = useState('');
   const [comuna, setComuna] = useState('');
   const [fechaEntrega, setFechaEntrega] = useState('');
   const [deliveryDates, setDeliveryDates] = useState<string[]>([]);
@@ -46,6 +51,20 @@ function CheckoutContent() {
   const [metodoPago, setMetodoPago] = useState<'mercadopago' | 'whatsapp'>('mercadopago');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const supabase = createSupabaseBrowserClient();
+    supabase
+      .from('zonas')
+      .select('id, nombre, comunas, precio')
+      .then(({ data, error: zonesError }) => {
+        if (zonesError) {
+          console.error('checkout_zones_load_failed', zonesError.message);
+          return;
+        }
+        setZonas((data as Zona[]) || []);
+      });
+  }, []);
 
   useEffect(() => {
     if (!items.length) return;
@@ -83,7 +102,18 @@ function CheckoutContent() {
     return () => clearTimeout(timeoutId);
   }, [items, subtotal, nombre, email, telefono, attribution]);
 
-  const totalEstimado = subtotal;
+  const zonaSeleccionada = zonas.find((zona) => zona.id === zonaId);
+  const comunasDisponibles = String(zonaSeleccionada?.comunas || '')
+    .split(',')
+    .map((comunaDisponible) => comunaDisponible.trim())
+    .filter(Boolean);
+  const despachoGratisEnZona = (selectedZonaId: string) => subtotal >= FREE_SHIPPING_MINIMUM
+    || christmasShippingIncluded(items.map((item) => item.productoId), selectedZonaId);
+  const envioGratis = zonaId ? despachoGratisEnZona(zonaId) : subtotal >= FREE_SHIPPING_MINIMUM;
+  const costoDespachoEstimado = fulfillmentMethod === 'delivery' && !envioGratis
+    ? Number(zonaSeleccionada?.precio || 0)
+    : 0;
+  const totalEstimado = subtotal + costoDespachoEstimado;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -96,6 +126,7 @@ function CheckoutContent() {
       fulfillmentMethod,
       direccion: direccion.trim().toLocaleLowerCase('es-CL'),
       comuna: comuna.trim().toLocaleLowerCase('es-CL'),
+      zonaId: fulfillmentMethod === 'delivery' ? zonaId : '',
       fechaEntrega,
       cuponCode: cuponCode.trim().toUpperCase(),
       items: items.map((item) => ({
@@ -137,7 +168,7 @@ function CheckoutContent() {
             variedad: i.variedad,
             notas: i.notas || null,
           })),
-          zonaId: null,
+          zonaId: fulfillmentMethod === 'delivery' ? zonaId || null : null,
           fechaEntrega,
           cuponCode: cuponCode || null,
           metodoPago,
@@ -212,6 +243,7 @@ function CheckoutContent() {
             <h2 className="text-sm font-bold text-white mb-3">¿Cómo recibirás tu pedido?</h2>
             <div className="mb-4 flex flex-col gap-2">
               {[
+                { value: 'delivery', label: '🚚 Despacho propio — tarifa por zona' },
                 { value: 'pickup', label: '🌱 Retiro en taller — Gratis' },
                 { value: 'app_delivery', label: '📱 Envío por aplicación — a coordinar' },
               ].map((option) => (
@@ -231,8 +263,10 @@ function CheckoutContent() {
             <h2 className="text-sm font-bold text-white mb-3">Tus datos</h2>
             <div className="flex flex-col gap-2.5">
               <input required placeholder="Nombre completo" value={nombre} onChange={(e) => setNombre(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
+              {fulfillmentMethod !== 'pickup' && <>
+                <input required placeholder={fulfillmentMethod === 'delivery' ? 'Dirección de despacho' : 'Dirección para el envío por aplicación'} value={direccion} onChange={(e) => setDireccion(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
+              </>}
               {fulfillmentMethod === 'app_delivery' && <>
-                <input required placeholder="Dirección para el envío por aplicación" value={direccion} onChange={(e) => setDireccion(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
                 <input required placeholder="Comuna" value={comuna} onChange={(e) => setComuna(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
               </>}
               <input required placeholder="Teléfono (con código país)" value={telefono} onChange={(e) => setTelefono(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
@@ -246,9 +280,21 @@ function CheckoutContent() {
               <option value="" className="bg-[#0d1e16]">— Selecciona fecha —</option>
               {deliveryDates.map((date) => <option key={date} value={date} className="bg-[#0d1e16]">{formatDeliveryDateLabel(date)}</option>)}
             </select>
+            {fulfillmentMethod === 'delivery' && <div className="mt-3 flex flex-col gap-2.5">
+              <select required value={zonaId} onChange={(event) => { setZonaId(event.target.value); setComuna(''); }} className="w-full bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white">
+                <option value="" className="bg-[#0d1e16]">— Selecciona tu zona de despacho —</option>
+                {zonas.map((zona) => <option key={zona.id} value={zona.id} className="bg-[#0d1e16]">{zona.nombre} — {despachoGratisEnZona(zona.id) ? 'Gratis' : `$${Number(zona.precio || 0).toLocaleString('es-CL')}`}</option>)}
+              </select>
+              <select required disabled={!zonaId} value={comuna} onChange={(event) => setComuna(event.target.value)} className="w-full bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white disabled:opacity-50">
+                <option value="" className="bg-[#0d1e16]">— Selecciona tu comuna —</option>
+                {comunasDisponibles.map((comunaDisponible) => <option key={comunaDisponible} value={comunaDisponible} className="bg-[#0d1e16]">{comunaDisponible}</option>)}
+              </select>
+            </div>}
             <p className="mt-3 text-xs text-white/70">{fulfillmentMethod === 'pickup'
               ? 'Retiras tu pedido en el taller. Coordinaremos contigo el horario. El retiro es gratis.'
-              : 'Coordinaremos el envío por aplicación contigo. El costo de la aplicación se acuerda por separado.'}</p>
+              : fulfillmentMethod === 'delivery'
+                ? `El despacho propio se cobra según la zona${envioGratis ? '; este pedido queda gratis desde $50.000 en productos.' : '.'}`
+                : 'Coordinaremos el envío por aplicación contigo. El costo de la aplicación se acuerda por separado.'}</p>
           </div>
 
           <div className="bg-white/[0.03] border border-[rgba(0,255,179,0.1)] rounded-xl p-4">
@@ -283,7 +329,7 @@ function CheckoutContent() {
 
           <div className="bg-white/5 rounded-xl p-4">
             {christmasCartSavings(items) > 0 && <div className="mb-2 flex items-center justify-between text-xs text-neon font-bold"><span>Ahorro extras navideños (20%)</span><span>−${christmasCartSavings(items).toLocaleString('es-CL')}</span></div>}
-            <div className="mb-2 flex items-center justify-between text-xs"><span className="text-muted">Entrega</span><span className="text-neon">{fulfillmentMethod === 'pickup' ? 'Retiro gratis' : 'Aplicación a coordinar'}</span></div>
+            <div className="mb-2 flex items-center justify-between text-xs"><span className="text-muted">Entrega</span><span className="text-neon">{fulfillmentMethod === 'pickup' ? 'Retiro gratis' : fulfillmentMethod === 'app_delivery' ? 'Aplicación a coordinar' : !zonaSeleccionada ? 'Selecciona una zona' : costoDespachoEstimado ? `$${costoDespachoEstimado.toLocaleString('es-CL')}` : 'Despacho gratis'}</span></div>
             <div className="flex items-center justify-between border-t border-white/10 pt-3"><span className="text-sm text-muted">Total estimado*</span><span className="font-display font-bold text-xl text-neon">${totalEstimado.toLocaleString('es-CL')}</span></div>
           </div>
           <p className="text-[10px] text-muted -mt-2">*El total final (con cupón aplicado) se confirma de forma segura en el servidor antes de procesar el pago.</p>
