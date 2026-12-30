@@ -1,17 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseServiceClient } from '@/lib/supabase/server';
 import { createPaymentLink } from '@/lib/payments/payment-link';
+import { validCheckoutPayment } from '@/lib/payments/checkout-payment-token';
 
 /**
  * Crea o reutiliza una preferencia usando únicamente un pedido real ya
  * validado. El monto se lee server-side desde la base canónica.
  */
 export async function POST(req: NextRequest) {
-  const { pedidoId } = await req.json().catch(() => ({}));
+  const { pedidoId, paymentToken } = await req.json().catch(() => ({}));
   if (!pedidoId) return NextResponse.json({ error: 'Falta pedidoId.' }, { status: 400 });
 
   try {
     const db = createSupabaseServiceClient();
+    if (paymentToken) {
+      const { data: order, error } = await db.from('pedidos').select('id,total').eq('id', Number(pedidoId)).maybeSingle();
+      if (error || !order || !validCheckoutPayment(String(order.id), Number(order.total), paymentToken)) {
+        return NextResponse.json({ error: 'La sesión de pago venció. Vuelve al checkout.' }, { status: 403 });
+      }
+    }
     const result = await createPaymentLink(db, {
       pedidoId,
       route: 'web_checkout',

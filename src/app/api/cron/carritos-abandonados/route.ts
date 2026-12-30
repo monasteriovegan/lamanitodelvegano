@@ -75,7 +75,7 @@ export async function GET(req: NextRequest) {
     }
 
     const contactKey = `${cart.business_unit_id}:${String(cart.email).trim().toLowerCase()}`;
-    if (!cart.business_unit_id || seen.has(contactKey) || /diagnóstico interno|prueba/i.test(String(cart.nombre || ''))) { skipped++; continue; }
+    if (!cart.business_unit_id || seen.has(contactKey) || /diagnóstico|diagnostico|prueba/i.test(String(cart.nombre || ''))) { skipped++; continue; }
     seen.add(contactKey);
     // Never send a recovery link for a customer paid since this cart, an
     // expired/unavailable product, or a calendar with no permitted delivery.

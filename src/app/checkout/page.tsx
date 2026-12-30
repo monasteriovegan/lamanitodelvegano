@@ -53,17 +53,21 @@ function CheckoutContent() {
     const query = new URLSearchParams({ id: cartId, exp, sig });
     fetch(`/api/carrito/recuperar?${query}`, { cache: 'no-store' })
       .then(async (response) => {
-        if (!response.ok) throw new Error('cart_recovery_unavailable');
-        return response.json();
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'No pudimos recuperar el pedido.');
+        return data;
       })
       .then((data) => {
+        if (data.paymentSession) {
+          setRecoveryOrder(data.paymentSession);
+          return;
+        }
         if (Array.isArray(data.items)) replaceCart(data.items);
       })
-      .catch(() => setError('No pudimos restaurar el carrito. Vuelve a la tienda y te ayudamos.'))
+      .catch((err) => setRecoveryError(err instanceof Error ? err.message : 'No pudimos restaurar el carrito.'))
       .finally(() => {
         params.delete('recuperar'); params.delete('exp'); params.delete('sig');
-        const cleanUrl = `${window.location.pathname}${params.size ? `?${params}` : ''}`;
-        window.history.replaceState({}, '', cleanUrl);
+        window.history.replaceState({}, '', `${window.location.pathname}${params.size ? `?${params}` : ''}`);
       });
   }, [replaceCart]);
 
@@ -78,6 +82,8 @@ function CheckoutContent() {
 
   const [metodoPago, setMetodoPago] = useState<'mercadopago' | 'whatsapp'>('mercadopago');
   const [mpMode, setMpMode] = useState<'card' | 'account'>(PUBLIC_KEY ? 'card' : 'account');
+  const [recoveryOrder, setRecoveryOrder] = useState<{ id: string; amount: number; paymentToken: string; date: string; hostedOnly?: boolean; statusOnly?: boolean } | null>(null);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const [cardSession, setCardSession] = useState<{ id: string; amount: number; paymentToken: string } | null>(null);
   const [sdkReady, setSdkReady] = useState(false);
   const [cardReady, setCardReady] = useState(false);
@@ -288,7 +294,7 @@ function CheckoutContent() {
       const pagoRes = await fetch('/api/pagos/mercadopago', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pedidoId }),
+        body: JSON.stringify({ pedidoId, paymentToken: checkoutData.paymentToken }),
       });
       const pagoData = await pagoRes.json();
 
@@ -305,7 +311,7 @@ function CheckoutContent() {
     }
   }
 
-  if (items.length === 0) {
+  if (items.length === 0 && !recoveryOrder && !recoveryError && !cardSession) {
     return (
       <SiteShell>
         <main className="pt-[100px] px-4 pb-16 text-center">
@@ -322,7 +328,26 @@ function CheckoutContent() {
       <main className="pt-[100px] px-4 pb-16 max-w-[480px] mx-auto">
         <h1 className="font-display font-bold text-xl text-white mb-6">🛒 Finalizar pedido</h1>
 
-        {!cardSession && <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {recoveryError && <div role="alert" className="text-rojo p-4">{recoveryError} <a href="/contacto" className="underline">Contactar a la tienda</a></div>}
+        {recoveryOrder && !cardSession && <section className="rounded-2xl border border-neon/40 p-4">
+          <h2 className="font-bold text-white">Retoma tu pedido #{recoveryOrder.id}</h2>
+          <p className="text-sm text-white/80 mt-2">Total confirmado: ${recoveryOrder.amount.toLocaleString('es-CL')} · Fecha: {formatDeliveryDateLabel(recoveryOrder.date)}</p>
+          {error && <p role="alert" className="text-rojo my-2">{error}</p>}
+          {recoveryOrder.statusOnly ? <a className="block mt-4 text-neon underline" href={`/pedido/${recoveryOrder.id}?status=pending`}>Revisar el estado del pago</a> : <div className="grid gap-3 mt-4">
+            {PUBLIC_KEY && !recoveryOrder.hostedOnly && <button type="button" disabled={loading} className="bg-neon text-[#020705] font-bold rounded-xl p-3" onClick={() => setCardSession(recoveryOrder)}>Pagar con tarjeta sin cuenta Mercado Pago</button>}
+            <button type="button" disabled={loading} className="border border-neon text-neon rounded-xl p-3" onClick={async () => {
+              setLoading(true); setError(null);
+              try {
+                const response = await fetch('/api/pagos/mercadopago', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pedidoId: recoveryOrder.id, paymentToken: recoveryOrder.paymentToken }) });
+                const data = await response.json();
+                if (!response.ok || !data.init_point) throw new Error(data.error || 'No pudimos iniciar el pago.');
+                window.location.href = data.init_point;
+              } catch (err) { setError(err instanceof Error ? err.message : 'No pudimos iniciar el pago.'); setLoading(false); }
+            }}>Pagar con mi cuenta Mercado Pago</button>
+          </div>}
+          <p className="text-xs text-white/60 mt-3">Se conserva el mismo pedido; no se generará otro.</p>
+        </section>}
+        {!cardSession && !recoveryOrder && !recoveryError && <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <input type="hidden" data-testid="checkout-idempotency-key" value={idempotencyKey} readOnly />
           <div className="bg-white/[0.03] border border-[rgba(0,255,179,0.1)] rounded-xl p-4">
             <h2 className="text-sm font-bold text-white mb-3">¿Cómo recibirás tu pedido?</h2>
