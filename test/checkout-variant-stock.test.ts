@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const read = (path: string) => readFileSync(path, 'utf8');
+
+test('checkout passes the selected variant to an atomic variant stock function', () => {
+  const migration = read('supabase/migrations/20261230210000_checkout_variant_stock_atomic.sql');
+  const repository = read('src/lib/repositories/orders-repository.ts');
+  assert.match(repository, /rpc\('checkout_create_order_v3'/);
+  assert.match(migration, /checkout_create_order_v3/);
+  assert.match(migration, /item ->> 'variantId'/);
+  assert.match(migration, /descontar_stock_variant_v1\(product_id,[\s\S]*item_quantity\)/);
+  assert.match(migration, /from public\.product_variants v[\s\S]*for update of v/);
+  assert.match(migration, /update public\.product_variants set stock=stock-p_cantidad/);
+  assert.match(migration, /insufficient_variant_stock/);
+  assert.match(migration, /pg_advisory_xact_lock/);
+  assert.match(migration, /grant execute on function public\.checkout_create_order_v3[\s\S]*to service_role/i);
+  assert.match(migration, /end\n\$function\$;\n\nrevoke all on function public\.checkout_create_order_v3/i);
+  assert.doesNotMatch(migration, /grant execute on function public\.checkout_create_order_v3[^;]*to anon/i);
+});
+
+test('legacy products without a selected variant still use product-level stock', () => {
+  const migration = read('supabase/migrations/20261230210000_checkout_variant_stock_atomic.sql');
+  assert.match(migration, /if p_variant_id is null then return public\.descontar_stock_v2\(p_producto_id,p_cantidad\)/);
+});
+
+test('stock races return an availability message instead of a connection error', () => {
+  const route = read('src/app/api/checkout/route.ts');
+  assert.match(route, /insufficient_\(\?:variant_\)\?stock/);
+  assert.match(route, /Ese producto se acaba de agotar/);
+  assert.match(route, /status: 409/);
+});

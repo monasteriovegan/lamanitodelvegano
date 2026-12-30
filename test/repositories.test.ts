@@ -89,7 +89,7 @@ test('checkout v2 concentra pedido, stock, carrito, atribución y conversión en
   for (const fragment of ['checkout_create_order_v2', 'public.carts', 'public.cart_items', 'public.cart_attribution', 'public.pedidos', 'public.conversion_events', 'descontar_stock_v2']) {
     assert.match(migration, new RegExp(fragment.replace('.', '\\.')));
   }
-  assert.match(repository, /\.rpc\('checkout_create_order_v2'/);
+  assert.match(repository, /\.rpc\('checkout_create_order_v3'/);
   assert.match(route, /createTransactionalCheckout/);
   assert.doesNotMatch(route, /rpc\('descontar_stock'/);
   assert.doesNotMatch(route, /createCheckoutOrder/);

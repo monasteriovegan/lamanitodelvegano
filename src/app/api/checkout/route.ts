@@ -278,40 +278,51 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  const resumed = await resumeCheckoutOrder(supabase, {
-    resumePedidoId: body.resumePedidoId,
-    businessUnitId: business.id,
-    customerId: customer.id,
-    total: totalConFidelidad,
-    items: itemsFinales,
-    shippingZoneId: needsPricedDelivery ? body.zonaId || null : null,
-    deliveryDate: fechaEntrega,
-    paymentMethod,
-    fulfillmentMethod,
-  });
+  let pedido;
+  let resumed = false;
+  try {
+    const resumedPedido = await resumeCheckoutOrder(supabase, {
+      resumePedidoId: body.resumePedidoId,
+      businessUnitId: business.id,
+      customerId: customer.id,
+      total: totalConFidelidad,
+      items: itemsFinales,
+      shippingZoneId: needsPricedDelivery ? body.zonaId || null : null,
+      deliveryDate: fechaEntrega,
+      paymentMethod,
+      fulfillmentMethod,
+    });
 
-  const pedido = resumed || await new OrderRepository(supabase, capabilities).createTransactionalCheckout({
-    idempotencyKey,
-    businessUnitId: business.id,
-    customerId: customer.id,
-    customerEmail: customer.email || null,
-    customerName: body.cliente.nombre,
-    customerPhone: customer.phone || body.cliente.telefono,
-    address: needsDeliveryDetails ? body.cliente.direccion || null : null,
-    comuna: needsDeliveryDetails ? comuna : null,
-    items: itemsFinales,
-    total: totalConFidelidad,
-    paymentMethod,
-    shippingCost: needsPricedDelivery ? calculo.costoEnvio || 0 : 0,
-    shippingZoneId: needsPricedDelivery ? body.zonaId || null : null,
-    shippingZoneName: needsPricedDelivery ? selectedZoneName : fulfillmentMethod === 'app_delivery' ? 'Envío por aplicación (a coordinar)' : 'Retiro en taller',
-    loyaltyDiscount: descuentoFidelidad,
-    loyaltyPointsRedeemed: puntosCanjeados,
-    discountTotal: (calculo.descuentoCupon || 0) + descuentoFidelidad,
-    stockItems: calculo.itemsResueltos || [],
-    attribution: body.attribution || {},
-    notes: body.notas || null,
-  });
+    resumed = Boolean(resumedPedido);
+    pedido = resumedPedido || await new OrderRepository(supabase, capabilities).createTransactionalCheckout({
+      idempotencyKey,
+      businessUnitId: business.id,
+      customerId: customer.id,
+      customerEmail: customer.email || null,
+      customerName: body.cliente.nombre,
+      customerPhone: customer.phone || body.cliente.telefono,
+      address: needsDeliveryDetails ? body.cliente.direccion || null : null,
+      comuna: needsDeliveryDetails ? comuna : null,
+      items: itemsFinales,
+      total: totalConFidelidad,
+      paymentMethod,
+      shippingCost: needsPricedDelivery ? calculo.costoEnvio || 0 : 0,
+      shippingZoneId: needsPricedDelivery ? body.zonaId || null : null,
+      shippingZoneName: needsPricedDelivery ? selectedZoneName : fulfillmentMethod === 'app_delivery' ? 'Envío por aplicación (a coordinar)' : 'Retiro en taller',
+      loyaltyDiscount: descuentoFidelidad,
+      loyaltyPointsRedeemed: puntosCanjeados,
+      discountTotal: (calculo.descuentoCupon || 0) + descuentoFidelidad,
+      stockItems: calculo.itemsResueltos || [],
+      attribution: body.attribution || {},
+      notes: body.notas || null,
+    });
+  } catch (checkoutError) {
+    const message = checkoutError instanceof Error ? checkoutError.message : '';
+    if (/insufficient_(?:variant_)?stock:/i.test(message)) {
+      return NextResponse.json({ error: 'Ese producto se acaba de agotar. Actualiza el carrito para ver la disponibilidad actual.' }, { status: 409 });
+    }
+    throw checkoutError;
+  }
 
   // The existing checkout RPC writes p_address back to the CRM contact. A pickup
   // order has no shipping address, so restore a previously saved address rather

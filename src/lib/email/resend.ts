@@ -4,8 +4,9 @@ import { externalSideEffectsBlocked } from '@/lib/runtime/preview-safety';
 /**
  * Cliente de Resend (https://resend.com) vía su API REST directa, sin
  * instalar el SDK oficial — evita una dependencia más y Resend expone todo
- * lo necesario por REST. Credenciales en integraciones_secretas, mismo
- * patrón que Flow/Mercado Pago/Gemini/WhatsApp.
+ * lo necesario por REST. RESEND_API_KEY en entorno de servidor tiene
+ * prioridad sobre la clave histórica de integraciones_secretas para permitir
+ * una rotación segura desde Vercel.
  *
  * No se pudo probar contra la API real de Resend en este entorno (sin
  * salida de red hacia api.resend.com).
@@ -28,7 +29,7 @@ export async function enviarEmail(opts: { to: string; subject: string; html: str
     .eq('id', 'global')
     .maybeSingle();
 
-  const apiKey = config?.resend_api_key;
+  const apiKey = process.env.RESEND_API_KEY || config?.resend_api_key;
   const from = config?.resend_from_email;
 
   if (!apiKey || !from) {

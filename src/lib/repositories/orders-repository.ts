@@ -488,7 +488,7 @@ export class OrderRepository {
   async createTransactionalCheckout(input: CheckoutOrderInput): Promise<AdminOrder> {
     requireSchemaCapability(this.capabilities, 'orderExtensions');
     const { data, error } = await this.db
-      .rpc('checkout_create_order_v2', {
+      .rpc('checkout_create_order_v3', {
         p_idempotency_key: input.idempotencyKey,
         p_business_unit_id: input.businessUnitId,
         p_customer_id: input.customerId,
@@ -511,7 +511,7 @@ export class OrderRepository {
       });
     if (error) throw error;
     const pedidoId = Number((data as JsonRecord)?.pedido_id);
-    if (!Number.isInteger(pedidoId)) throw new Error('checkout_create_order_v2 no devolvió pedido_id integer.');
+    if (!Number.isInteger(pedidoId)) throw new Error('checkout_create_order_v3 no devolvió pedido_id integer.');
 
     if (input.notes) {
       await this.db.from('pedidos').update({ notas: input.notes }).eq('id', pedidoId);
