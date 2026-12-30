@@ -13,6 +13,7 @@ import { OrderRepository } from '@/lib/repositories/orders-repository';
 import { getSchemaCapabilities } from '@/lib/repositories/schema-capabilities';
 import { verifyCheckoutSchemaReady } from '@/lib/repositories/checkout-schema-readiness';
 import { getDeliveryDateBlock } from '@/lib/orders/delivery-date';
+import { signCheckoutPayment } from '@/lib/payments/checkout-payment-token';
 
 type ProductionCheckoutRequest = CatalogCheckoutRequest & {
   fulfillmentMethod?: 'delivery' | 'pickup' | 'app_delivery';
@@ -359,5 +360,9 @@ export async function POST(req: NextRequest) {
     if (!emailResult.ok) console.error('No se pudo enviar email de confirmación:', emailResult.error);
   }
 
-  return NextResponse.json({ pedidoId: pedido.id, total: totalConFidelidad, resumed: Boolean(resumed) });
+  let paymentToken: string | undefined;
+  if (paymentMethod === 'mercadopago') {
+    try { paymentToken = signCheckoutPayment(String(pedido.id), Math.round(totalConFidelidad)); } catch { /* Hosted checkout remains available if card session is not configured. */ }
+  }
+  return NextResponse.json({ pedidoId: pedido.id, total: totalConFidelidad, resumed: Boolean(resumed), paymentToken }, { headers: { 'Cache-Control': 'no-store' } });
 }

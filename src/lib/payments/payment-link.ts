@@ -79,11 +79,22 @@ export async function createPaymentLink(
     const token = await resolveMercadoPagoAccessToken(db);
     if (!token) throw new Error('mercadopago_not_configured');
 
+    if (String(pedido.external_token || '').startsWith('mp_card:')) throw new Error('payment_already_in_progress');
     const existingUrl = await existingMercadoPagoPreference(token, pedido.external_token);
     if (existingUrl) {
       await recordPaymentRoute(db, pedido.id, input.route || 'payment_link');
       return { provider: input.provider, url: existingUrl, reused: true };
     }
+
+    // Claim the hosted path before issuing a preference so inline card and
+    // hosted checkout cannot both become payable for the same order.
+    if (pedido.external_token) throw new Error('payment_already_in_progress');
+    const claim = `mp_pref_building:${crypto.randomUUID()}`;
+    const { data: claimed, error: claimError } = await db.from('pedidos')
+      .update({ external_token: claim }).eq('id', pedido.id).is('external_token', null)
+      .in('payment_status', ['pending','failed']).select('id').maybeSingle();
+    if (claimError) throw claimError;
+    if (!claimed) throw new Error('payment_already_in_progress');
 
     // El proveedor cobra exactamente el total canónico persistido por servidor.
     // No reconstruimos el monto desde líneas porque despacho/cupones/fidelidad ya
@@ -95,6 +106,7 @@ export async function createPaymentLink(
       currency_id: 'CLP',
     }];
 
+    try {
     const response = await fetch('https://api.mercadopago.com/checkout/preferences', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -119,14 +131,21 @@ export async function createPaymentLink(
     const body = await response.json().catch(() => ({}));
     if (!response.ok || !body?.init_point || !body?.id) throw new Error(`mercadopago_link_failed:${response.status}`);
 
-    const { error: tokenError } = await db.from('pedidos')
+    const { data: persisted, error: tokenError } = await db.from('pedidos')
       .update({ external_token: `mp_pref:${String(body.id)}` })
       .eq('id', pedido.id)
-      .neq('payment_status', 'paid');
+      .eq('external_token', claim)
+      .neq('payment_status', 'paid').select('id').maybeSingle();
     if (tokenError) throw tokenError;
+    if (!persisted) throw new Error('payment_already_in_progress');
     await recordPaymentRoute(db, pedido.id, input.route || 'payment_link');
 
     return { provider: input.provider, url: String(body.init_point), reused: false };
+    } catch (error) {
+      // No link was returned to the customer. Release our own unfinished claim.
+      await db.from('pedidos').update({ external_token: null }).eq('id', pedido.id).eq('external_token', claim);
+      throw error;
+    }
   }
 
   const { data: config } = await db

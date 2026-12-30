@@ -23,6 +23,7 @@ export async function POST(req: NextRequest) {
     const detail = error instanceof Error ? error.message : 'mercadopago_link_failed';
     console.error('mercadopago_link_failed', { detail });
     if (detail === 'order_not_found') return NextResponse.json({ error: 'Pedido no encontrado.' }, { status: 404 });
+    if (detail === 'payment_already_in_progress') return NextResponse.json({ error: 'Ya hay un pago iniciado. Revisa el estado antes de volver a pagar.' }, { status: 409 });
     if (detail === 'payment_already_paid') return NextResponse.json({ error: 'Este pedido ya está pagado.' }, { status: 409 });
     if (detail.startsWith('payment_order_ineligible:')) {
       return NextResponse.json({ error: 'Este pedido ya no está habilitado para pago. Contáctanos para reprogramarlo.' }, { status: 409 });

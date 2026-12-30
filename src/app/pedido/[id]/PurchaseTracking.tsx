@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { trackPurchase } from '@/lib/analytics/client';
+import { useCart } from '@/lib/cart/CartContext';
 
 type PurchaseItem = {
   sku?: string;
@@ -16,6 +17,22 @@ type PurchaseItem = {
 };
 
 export function PurchaseTracking({ pedidoId, total, items }: { pedidoId: string; total: number; items: PurchaseItem[] }) {
+  const { items: currentCart, clearCart } = useCart();
+  useEffect(() => {
+    // This component is rendered only after the server has verified payment.
+    // Do not clear a new cart that the buyer has started in the meantime.
+    try {
+      const pending = JSON.parse(sessionStorage.getItem('lmv_pending_checkout') || 'null');
+      if (String(pending?.pedidoId) === pedidoId && currentCart.length) {
+        const saved = JSON.parse(pending.fingerprint || '{}').items;
+        const shape = currentCart.map(i => ({ productoId: i.productoId, variantId: i.variantId || null, qty: i.qty,
+          formato: i.formato || null, variedad: i.variedad || null,
+          selections: i.selections?.map(({ optionValueId, quantity }) => ({ optionValueId, quantity })) || [] }));
+        if (JSON.stringify(saved) === JSON.stringify(shape)) clearCart();
+        sessionStorage.removeItem('lmv_pending_checkout');
+      }
+    } catch { /* Never affect the paid confirmation if storage is unavailable. */ }
+  }, [pedidoId, currentCart, clearCart]);
   useEffect(() => {
     const clave = `purchase-trackeado-${pedidoId}`;
     if (typeof window === 'undefined' || sessionStorage.getItem(clave)) return;

@@ -8,6 +8,10 @@ import { hasValidCronAuthorization } from '@/lib/security/cron-authorization';
 import { scheduledJobEnabled } from '@/lib/runtime/production-controls';
 import { getAgentRuntimeConfig } from '@/lib/ai/runtime-config';
 import { evaluateConversationOpportunity } from '@/lib/opportunities/service';
+import { activeDeliveryDates } from '@/lib/pricing/fechas';
+import { christmasDeliveryDates } from '@/lib/catalog/christmas-specials';
+import { CatalogRepository } from '@/lib/catalog/catalog-repository';
+import { externalSideEffectsBlocked } from '@/lib/runtime/preview-safety';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -21,15 +25,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ok: false, paused: true }, { status: 503, headers: { 'Retry-After': '3600' } });
   }
 
+  const dryRun = req.nextUrl.searchParams.get('dryRun') === 'true';
+  if (!dryRun && externalSideEffectsBlocked()) return NextResponse.json({ ok: false, paused: true }, { status: 503 });
+  if (!activeDeliveryDates().length) return NextResponse.json({ ok: true, reviewed: 0, sent: 0, reason: 'delivery_window_closed' });
   const db = createSupabaseServiceClient();
   const now = Date.now();
   const { data: carts, error } = await db.from('carritos_abandonados')
-    .select('id,nombre,email,items,subtotal,created_at,last_activity_at,recuperado,contactado,recovery_attempts,recovery_delivery_status,conversation_id')
+    .select('id,business_unit_id,nombre,email,items,subtotal,created_at,last_activity_at,recuperado,contactado,recovery_attempts,recovery_delivery_status,conversation_id,order_id')
     .eq('recuperado', false)
     .in('recovery_delivery_status', ['idle', 'failed', 'sent', 'sending'])
     .gte('created_at', new Date(now - MAX_AGE_MS).toISOString())
     .lte('last_activity_at', new Date(now - 30 * 60 * 1000).toISOString())
-    .order('last_activity_at', { ascending: true })
+    .order('last_activity_at', { ascending: false })
     .limit(100);
 
   if (error) {
@@ -40,7 +47,7 @@ export async function GET(req: NextRequest) {
   const runtime = await getAgentRuntimeConfig(db, 'remy');
   const cutoverToOpportunityEngine = runtime.metadata?.opportunity_cart_cutover === true;
   for (const cart of carts || []) {
-    if (!cart.conversation_id) continue;
+    if (dryRun || !cart.conversation_id) continue;
     try {
       await evaluateConversationOpportunity(db, cart.conversation_id);
     } catch (opportunityError) {
@@ -56,6 +63,8 @@ export async function GET(req: NextRequest) {
   let sent = 0;
   let failed = 0;
   let skipped = 0;
+  let eligible = 0;
+  const seen = new Set<string>();
   for (const cart of carts || []) {
     const attempts = Number(cart.recovery_attempts || 0);
     const inactivityMs = now - new Date(cart.last_activity_at || cart.created_at).getTime();
@@ -64,6 +73,36 @@ export async function GET(req: NextRequest) {
       skipped++;
       continue;
     }
+
+    const contactKey = `${cart.business_unit_id}:${String(cart.email).trim().toLowerCase()}`;
+    if (!cart.business_unit_id || seen.has(contactKey) || /diagnóstico interno|prueba/i.test(String(cart.nombre || ''))) { skipped++; continue; }
+    seen.add(contactKey);
+    // Never send a recovery link for a customer paid since this cart, an
+    // expired/unavailable product, or a calendar with no permitted delivery.
+    const { data: paid, error: paidError } = await db.from('pedidos').select('id')
+      .eq('business_unit_id', cart.business_unit_id).ilike('customer_email', String(cart.email).trim())
+      .eq('payment_status', 'paid').gte('created_at', cart.created_at).limit(1);
+    if (paidError || paid?.length) { skipped++; continue; }
+    const lines = cart.items as Array<{ productoId?: string; variantId?: string; qty?: number }>;
+    const ids = [...new Set(lines.map((line) => String(line.productoId || '')).filter(Boolean))];
+    if (!ids.length || ids.some((id) => !/^[0-9a-f-]{36}$/i.test(id))) { skipped++; continue; }
+    try {
+      const products = await new CatalogRepository(db).listActive(cart.business_unit_id);
+      const relevant = new Map(products.filter(p => ids.includes(p.id)).map(p => [p.id, p]));
+      const possibleDates = christmasDeliveryDates(activeDeliveryDates(), ids);
+      const { data: blocked, error: blockError } = await db.from('blocked_delivery_dates').select('date').eq('business_unit_id', cart.business_unit_id).in('date', possibleDates);
+      const dates = possibleDates.filter(date => !(blocked || []).some(row => row.date === date));
+      const valid = !blockError && dates.length > 0 && lines.every(line => {
+        const product = relevant.get(String(line.productoId));
+        if (!product || !product.active || !Number.isInteger(line.qty) || Number(line.qty) <= 0) return false;
+        const variant = product.variants.find(v => v.id === line.variantId) || (product.variants.length === 1 ? product.variants[0] : null);
+        return variant && variant.active && (!variant.managesStock || Number(variant.stock || 0) >= Number(line.qty))
+          && (!product.availabilityDates?.length || dates.some(date => product.availabilityDates?.includes(date)));
+      });
+      if (!valid) { skipped++; continue; }
+    } catch { skipped++; continue; }
+    eligible++;
+    if (dryRun) continue;
 
     const deliveryKey = `cart-recovery-${cart.id}-reminder-${stage}`;
     const claimAt = new Date().toISOString();
@@ -117,5 +156,5 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ok: true, reviewed: carts?.length || 0, sent, failed, skipped });
+  return NextResponse.json({ ok: true, dryRun, reviewed: carts?.length || 0, eligible, sent, failed, skipped });
 }
