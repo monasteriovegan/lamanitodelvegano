@@ -60,6 +60,8 @@ function mapProductoRow(p: any, catalogProduct?: CatalogProduct | null): Product
       price: Number(v.price || 0),
       compareAtPrice: v.compare_at_price !== null && v.compare_at_price !== undefined ? Number(v.compare_at_price) : null,
       compare_at_price: v.compare_at_price !== null && v.compare_at_price !== undefined ? Number(v.compare_at_price) : null,
+      managesStock: Boolean(v.manages_stock),
+      stock: v.stock === null || v.stock === undefined ? null : Number(v.stock),
       selectionQuantity: Number(v.selection_quantity || 0),
       unitsIncluded: Number(v.units_included || 1),
       isDefault: index === 0,
@@ -91,6 +93,7 @@ function mapProductoRow(p: any, catalogProduct?: CatalogProduct | null): Product
   const effectiveVariants = catalogProduct?.variants.map((v, index) => ({
     id: v.id, name: v.name, sku: v.sku, price: v.price,
     compareAtPrice: v.compareAtPrice ?? null, compare_at_price: v.compareAtPrice ?? null,
+    managesStock: v.managesStock, stock: v.stock,
     selectionQuantity: v.selectionQuantity, unitsIncluded: v.unitsIncluded,
     isDefault: index === 0, active: v.active,
   }));

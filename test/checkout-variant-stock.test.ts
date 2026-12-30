@@ -44,6 +44,8 @@ test('web checkout allows only Pudahuel pickup or app delivery', () => {
 
 test('canonical product detail shows Sin stock and blocks adding an empty variant', () => {
   const panel = read('src/components/tienda/ProductPurchasePanel.tsx');
+  const catalog = read('src/lib/data/catalogo.ts');
+  assert.match(catalog, /managesStock: v\.managesStock, stock: v\.stock/);
   assert.match(panel, /const hasStock = !activeVariant\.managesStock \|\| \(activeVariant\.stock \?\? 0\) >= quantity/);
   assert.match(panel, /actionState\.disabled \|\| !hasStock/);
   assert.match(panel, /hasStock \? actionState\.label : 'Sin stock'/);
