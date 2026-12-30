@@ -41,3 +41,10 @@ test('web checkout allows only Pudahuel pickup or app delivery', () => {
   assert.match(route, /body\.fulfillmentMethod !== 'pickup' && body\.fulfillmentMethod !== 'app_delivery'/);
   assert.match(route, /retiro en taller en Pudahuel o envío por aplicación/);
 });
+
+test('canonical product detail shows Sin stock and blocks adding an empty variant', () => {
+  const panel = read('src/components/tienda/ProductPurchasePanel.tsx');
+  assert.match(panel, /const hasStock = !activeVariant\.managesStock \|\| \(activeVariant\.stock \?\? 0\) >= quantity/);
+  assert.match(panel, /actionState\.disabled \|\| !hasStock/);
+  assert.match(panel, /hasStock \? actionState\.label : 'Sin stock'/);
+});

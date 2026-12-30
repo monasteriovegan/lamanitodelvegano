@@ -65,6 +65,8 @@ export interface Producto {
     price: number;
     compareAtPrice?: number | null;
     compare_at_price?: number | null;
+    managesStock: boolean;
+    stock: number | null;
     selectionQuantity: number;
     unitsIncluded?: number;
     isDefault?: boolean;

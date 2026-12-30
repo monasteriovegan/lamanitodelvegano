@@ -51,6 +51,7 @@ export function ProductPurchasePanel({ producto, onAdded, initialVariantSku }: {
     // Required quantity-mode selections scale with it (2 unit empanadas = 2 flavor allocations,
     // 2 Pack 10 = 20 allocations). Single-choice options apply to the whole line.
     const quantity = canonicalQty;
+    const hasStock = !activeVariant.managesStock || (activeVariant.stock ?? 0) >= quantity;
     const selectionProgress = evaluateOptionSelection(
       canonicalOptionGroups,
       optionsState,
@@ -76,7 +77,7 @@ export function ProductPurchasePanel({ producto, onAdded, initialVariantSku }: {
         optionsContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
       }
-      if (actionState.disabled) return;
+      if (actionState.disabled || !hasStock) return;
 
       addItem({
         productoId: producto.id,
@@ -110,6 +111,7 @@ export function ProductPurchasePanel({ producto, onAdded, initialVariantSku }: {
       <div>
         <div className="flex gap-1.5 mb-4 flex-wrap">
           <span className="pill">🌱 100% Vegano</span>
+          {!hasStock && <span className="pill border border-red-400/40 bg-red-500/15 text-red-300">Sin stock</span>}
           {producto.is_new && <span className="pill bg-neon/20 text-neon">✨ Nuevo</span>}
         </div>
 
@@ -223,10 +225,10 @@ export function ProductPurchasePanel({ producto, onAdded, initialVariantSku }: {
         <button
           type="button"
           onClick={handleCanonicalAdd}
-          disabled={actionState.disabled}
+          disabled={actionState.disabled || !hasStock}
           className={`w-full font-bold py-3.5 rounded-full text-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none ${actionState.needsSelection ? 'border border-amber-300/60 bg-amber-300 text-[#171006] shadow-[0_0_20px_rgba(252,211,77,0.2)] hover:bg-white' : 'bg-neon text-[#020705] shadow-[0_0_20px_rgba(0,255,179,0.35)] hover:bg-white'}`}
         >
-          {actionState.label}
+          {hasStock ? actionState.label : 'Sin stock'}
         </button>
       </div>
     );
