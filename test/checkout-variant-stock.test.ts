@@ -31,3 +31,13 @@ test('stock races return an availability message instead of a connection error',
   assert.match(route, /Ese producto se acaba de agotar/);
   assert.match(route, /status: 409/);
 });
+
+test('web checkout allows only Pudahuel pickup or app delivery', () => {
+  const page = read('src/app/checkout/page.tsx');
+  const route = read('src/app/api/checkout/route.ts');
+  assert.match(page, /Retiro en taller — Pudahuel — Gratis/);
+  assert.match(page, /Envío por aplicación — a coordinar/);
+  assert.doesNotMatch(page, /Despacho propio — tarifa por zona/);
+  assert.match(route, /body\.fulfillmentMethod !== 'pickup' && body\.fulfillmentMethod !== 'app_delivery'/);
+  assert.match(route, /retiro en taller en Pudahuel o envío por aplicación/);
+});

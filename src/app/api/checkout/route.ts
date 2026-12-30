@@ -140,12 +140,12 @@ export async function POST(req: NextRequest) {
   const idempotencyKey = req.headers.get('Idempotency-Key') || body.idempotencyKey;
   const comuna = String(body.cliente?.comuna || '').trim();
   const fechaEntrega = String(body.fechaEntrega || '').trim();
-  if (body.fulfillmentMethod !== 'delivery' && body.fulfillmentMethod !== 'pickup' && body.fulfillmentMethod !== 'app_delivery') {
-    return NextResponse.json({ error: 'Selecciona despacho propio, retiro o envío por aplicación.' }, { status: 400 });
+  if (body.fulfillmentMethod !== 'pickup' && body.fulfillmentMethod !== 'app_delivery') {
+    return NextResponse.json({ error: 'Selecciona retiro en taller en Pudahuel o envío por aplicación.' }, { status: 400 });
   }
   const fulfillmentMethod = body.fulfillmentMethod;
-  const needsDeliveryDetails = fulfillmentMethod === 'delivery' || fulfillmentMethod === 'app_delivery';
-  const needsPricedDelivery = fulfillmentMethod === 'delivery';
+  const needsDeliveryDetails = fulfillmentMethod === 'app_delivery';
+  const needsPricedDelivery = false;
   const paymentMethod = String(body.metodoPago || '').trim().toLowerCase();
 
   const hasChristmasOffer = (body.items || []).some((item) => christmasOffer(item.productoId));
