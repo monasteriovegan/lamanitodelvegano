@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import Script from 'next/script';
 import { SiteShell } from '@/components/layout/SiteShell';
 import { useCart } from '@/lib/cart/CartContext';
 import { formatDeliveryDateLabel } from '@/lib/pricing/fechas';
@@ -10,10 +9,6 @@ import { christmasCartSavings } from '@/lib/catalog/christmas-specials';
 import { trackContact, trackInitiateCheckout } from '@/lib/analytics/client';
 import { captureStorefrontAttribution } from '@/lib/analytics/attribution';
 
-type CardController = { unmount?: () => Promise<void> | void };
-type MercadoPagoSDK = { bricks: () => { create: (type: string, id: string, settings: Record<string, unknown>) => Promise<CardController> } };
-declare global { interface Window { MercadoPago?: new (key: string, options?: { locale?: string }) => MercadoPagoSDK } }
-const PUBLIC_KEY = process.env.NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY;
 const PENDING_CHECKOUT_KEY = 'lmv_pending_checkout';
 
 function CheckoutContent() {
@@ -76,14 +71,8 @@ function CheckoutContent() {
   }, [items, subtotal]);
 
   const [metodoPago, setMetodoPago] = useState<'mercadopago' | 'whatsapp'>('mercadopago');
-  const [mpMode, setMpMode] = useState<'card' | 'account'>(PUBLIC_KEY ? 'card' : 'account');
   const [recoveryOrder, setRecoveryOrder] = useState<{ id: string; amount: number; paymentToken: string; date: string; hostedOnly?: boolean; statusOnly?: boolean } | null>(null);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
-  const [cardSession, setCardSession] = useState<{ id: string; amount: number; paymentToken: string } | null>(null);
-  const [sdkReady, setSdkReady] = useState(false);
-  const [cardReady, setCardReady] = useState(false);
-  const brickRef = useRef<CardController | null>(null);
-  const cardSubmissionRef = useRef(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -123,51 +112,11 @@ function CheckoutContent() {
     return () => clearTimeout(timeoutId);
   }, [items, subtotal, nombre, email, telefono, attribution]);
 
-  useEffect(() => {
-    if (!cardSession || !PUBLIC_KEY || !sdkReady || !window.MercadoPago) return;
-    let cancelled = false;
-    setCardReady(false);
-    const brick = new window.MercadoPago(PUBLIC_KEY, { locale: 'es-CL' }).bricks();
-    brick.create('cardPayment', 'cardPaymentBrick_container', {
-      initialization: { amount: cardSession.amount, payer: { email } },
-      customization: { visual: { style: { theme: 'dark' } }, texts: { formSubmit: 'Pagar con tarjeta' } },
-      callbacks: {
-        onReady: () => { if (!cancelled) setCardReady(true); },
-        onError: () => { if (!cancelled) setError('No se pudo cargar el formulario de tarjeta.'); },
-        onSubmit: async (cardData: Record<string, unknown>) => {
-          if (cardSubmissionRef.current) throw new Error('payment_in_progress');
-          cardSubmissionRef.current = true;
-          setLoading(true);
-          setError(null);
-          try {
-            const response = await fetch('/api/pagos/mercadopago/card', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ pedidoId: cardSession.id, paymentToken: cardSession.paymentToken, cardData }),
-            });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || 'No se pudo confirmar el pago. Revisa el estado antes de reintentar.');
-            // The confirmation page only renders success/Purchase once the signed webhook confirms paid.
-            router.push(`/pedido/${cardSession.id}?status=${data.status === 'approved' ? 'success' : 'pending'}`);
-          } catch (err) {
-            cardSubmissionRef.current = false;
-            setLoading(false);
-            setError(err instanceof Error ? err.message : 'No se pudo confirmar el pago.');
-            throw err;
-          }
-        },
-      },
-    }).then((controller) => {
-      if (cancelled) void controller.unmount?.();
-      else brickRef.current = controller;
-    }).catch(() => { if (!cancelled) setError('No se pudo cargar el formulario de tarjeta.'); });
-    return () => { cancelled = true; void brickRef.current?.unmount?.(); brickRef.current = null; };
-  }, [cardSession, sdkReady, email, router]);
-
   const totalEstimado = subtotal;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (items.length === 0 || cardSession) return;
+    if (items.length === 0) return;
     setLoading(true);
     setError(null);
 
@@ -249,17 +198,6 @@ function CheckoutContent() {
         return;
       }
 
-      if (mpMode === 'card') {
-        if (!checkoutData.paymentToken || !PUBLIC_KEY) {
-          setError('No se pudo iniciar el formulario de tarjeta. Puedes elegir Cuenta Mercado Pago y continuar.');
-          setLoading(false);
-          return;
-        }
-        setCardSession({ id: pedidoId, amount: Number(checkoutData.total), paymentToken: checkoutData.paymentToken });
-        setLoading(false);
-        return;
-      }
-
       const pagoRes = await fetch('/api/pagos/mercadopago', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -280,7 +218,7 @@ function CheckoutContent() {
     }
   }
 
-  if (items.length === 0 && !recoveryOrder && !recoveryError && !cardSession) {
+  if (items.length === 0 && !recoveryOrder && !recoveryError) {
     return (
       <SiteShell>
         <main className="pt-[100px] px-4 pb-16 text-center">
@@ -293,17 +231,15 @@ function CheckoutContent() {
 
   return (
     <SiteShell>
-      {cardSession && <Script id="mp-card-sdk" src="https://sdk.mercadopago.com/js/v2" strategy="afterInteractive" onReady={() => setSdkReady(true)} onError={() => setError('No pudimos cargar Mercado Pago. Revisa tu conexión.')} />}
       <main className="pt-[100px] px-4 pb-16 max-w-[480px] mx-auto">
         <h1 className="font-display font-bold text-xl text-white mb-6">🛒 Finalizar pedido</h1>
 
         {recoveryError && <div role="alert" className="text-rojo p-4">{recoveryError} <a href="/contacto" className="underline">Contactar a la tienda</a></div>}
-        {recoveryOrder && !cardSession && <section className="rounded-2xl border border-neon/40 p-4">
+        {recoveryOrder && <section className="rounded-2xl border border-neon/40 p-4">
           <h2 className="font-bold text-white">Retoma tu pedido #{recoveryOrder.id}</h2>
           <p className="text-sm text-white/80 mt-2">Total confirmado: ${recoveryOrder.amount.toLocaleString('es-CL')} · Fecha: {formatDeliveryDateLabel(recoveryOrder.date)}</p>
           {error && <p role="alert" className="text-rojo my-2">{error}</p>}
           {recoveryOrder.statusOnly ? <a className="block mt-4 text-neon underline" href={`/pedido/${recoveryOrder.id}?status=pending`}>Revisar el estado del pago</a> : <div className="grid gap-3 mt-4">
-            {PUBLIC_KEY && !recoveryOrder.hostedOnly && <button type="button" disabled={loading} className="bg-neon text-[#020705] font-bold rounded-xl p-3" onClick={() => setCardSession(recoveryOrder)}>Pagar con tarjeta sin cuenta Mercado Pago</button>}
             <button type="button" disabled={loading} className="border border-neon text-neon rounded-xl p-3" onClick={async () => {
               setLoading(true); setError(null);
               try {
@@ -312,11 +248,11 @@ function CheckoutContent() {
                 if (!response.ok || !data.init_point) throw new Error(data.error || 'No pudimos iniciar el pago.');
                 window.location.href = data.init_point;
               } catch (err) { setError(err instanceof Error ? err.message : 'No pudimos iniciar el pago.'); setLoading(false); }
-            }}>Pagar con mi cuenta Mercado Pago</button>
+            }}>Continuar a Mercado Pago · tarjeta o cuenta</button>
           </div>}
           <p className="text-xs text-white/60 mt-3">Se conserva el mismo pedido; no se generará otro.</p>
         </section>}
-        {!cardSession && !recoveryOrder && !recoveryError && <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {!recoveryOrder && !recoveryError && <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <input type="hidden" data-testid="checkout-idempotency-key" value={idempotencyKey} readOnly />
           <div className="bg-white/[0.03] border border-[rgba(0,255,179,0.1)] rounded-xl p-4">
             <h2 className="text-sm font-bold text-white mb-3">¿Cómo recibirás tu pedido?</h2>
@@ -348,7 +284,7 @@ function CheckoutContent() {
                 <input required placeholder="Comuna" value={comuna} onChange={(e) => setComuna(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
               </>}
               <input required placeholder="Teléfono (con código país)" value={telefono} onChange={(e) => setTelefono(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
-              <input type="email" required={metodoPago === 'mercadopago' && mpMode === 'card'} placeholder={metodoPago === 'mercadopago' && mpMode === 'card' ? 'Email (necesario para pagar con tarjeta)' : 'Email (opcional, para puntos de fidelidad)'} value={email} onChange={(e) => setEmail(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
+              <input type="email" placeholder="Email (opcional, para tu confirmación)" value={email} onChange={(e) => setEmail(e.target.value)} className="bg-white/5 border border-[rgba(0,255,179,0.2)] rounded-lg px-3 py-2.5 text-sm text-white" />
             </div>
           </div>
 
@@ -389,9 +325,7 @@ function CheckoutContent() {
               ))}
             </div>
             {metodoPago === 'mercadopago' && <div className="mt-3 grid gap-2">
-              {PUBLIC_KEY && <label className="flex items-center gap-2 text-xs text-white"><input type="radio" name="mpMode" checked={mpMode === 'card'} onChange={() => setMpMode('card')} /> Tarjeta de débito o crédito (sin cuenta Mercado Pago)</label>}
-              <label className="flex items-center gap-2 text-xs text-white"><input type="radio" name="mpMode" checked={mpMode === 'account'} onChange={() => setMpMode('account')} /> Ir a Mercado Pago y pagar con mi cuenta</label>
-              <p className="text-xs text-white/60">Tu pago se procesa de forma segura con Mercado Pago.</p>
+              <p className="text-xs text-white/80">Al continuar se abrirá el checkout seguro de Mercado Pago. Allí puedes pagar con tarjeta de débito o crédito sin crear una cuenta, o usar tu cuenta si prefieres.</p>
             </div>}
           </div>
 
@@ -405,19 +339,9 @@ function CheckoutContent() {
           <p className="text-[10px] text-muted -mt-2">*El total final (con cupón aplicado) se confirma de forma segura en el servidor antes de procesar el pago.</p>
 
           <button type="submit" disabled={loading || deliveryDates.length === 0} className="w-full bg-neon text-[#020705] font-bold py-3.5 rounded-full text-sm shadow-[0_0_15px_rgba(0,255,179,0.4)] hover:bg-white transition-all disabled:opacity-50">
-            {loading ? 'Procesando...' : metodoPago === 'mercadopago' ? (mpMode === 'card' ? 'Continuar al pago con tarjeta →' : 'Ir a Mercado Pago →') : 'Confirmar pedido →'}
+            {loading ? 'Procesando...' : metodoPago === 'mercadopago' ? 'Continuar a Mercado Pago →' : 'Confirmar pedido →'}
           </button>
         </form>}
-        {cardSession && <section className="mt-4 bg-white/[0.03] border border-[rgba(0,255,179,0.15)] rounded-xl p-4">
-          <h2 className="text-sm font-bold text-white mb-2">💳 Pago con tarjeta</h2>
-          <p className="text-sm text-white mb-2">Total confirmado: ${cardSession.amount.toLocaleString('es-CL')}</p>
-          <p className="text-xs text-white/70 mb-3">No necesitas iniciar sesión en Mercado Pago. Los datos de tu tarjeta los procesa Mercado Pago; la tienda no los almacena.</p>
-          {error && <p role="alert" className="text-sm text-rojo mb-3">{error}</p>}
-          {!cardReady && <p className="text-xs text-white/60">Cargando formulario seguro…</p>}
-          <div id="cardPaymentBrick_container" />
-          {loading && <p className="text-xs text-white/60">Confirmando pago. No cierres ni vuelvas a pagar.</p>}
-          <button type="button" disabled={loading} onClick={() => { setCardSession(null); setError(null); }} className="mt-3 text-xs text-neon underline">Volver a los datos del pedido</button>
-        </section>}
       </main>
     </SiteShell>
   );
